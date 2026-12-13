@@ -113,12 +113,10 @@ func (q *Queue) Register(jobType string, h HandlerFunc) {
 	q.handlers[jobType] = h
 }
 
-// Start re-queues any stalled jobs and launches worker goroutines.
+// Start recovers any stalled jobs and launches worker goroutines.
 func (q *Queue) Start(ctx context.Context) {
-	// Re-queue jobs that were 'processing' when the server last crashed.
-	if err := q.queries.RequeueStalledJobs(ctx); err != nil {
-		slog.ErrorContext(ctx, "queue: requeue stalled", "error", err)
-	}
+	// Recover jobs left 'processing' when the server last crashed.
+	q.RecoverStalledOnStartup(ctx)
 
 	for range q.workers {
 		q.wg.Add(1)
@@ -150,13 +148,32 @@ func (q *Queue) stalledSweeper(ctx context.Context) {
 	}
 }
 
+// RecoverStalledOnStartup requeues or terminally fails every job left in
+// 'processing' after a previous process exit. Unlike SweepStalledJobs there
+// is no age gate — the prior process is gone, so every processing row is
+// stalled. Attempts are not incremented: ClaimNextJob already counted the
+// crashed attempt.
+func (q *Queue) RecoverStalledOnStartup(ctx context.Context) {
+	// Cutoff in the future so datetime(updated_at) < cutoff matches every row.
+	fixed := time.Now().UTC().Add(time.Minute).Format(sqliteTimeLayout)
+	q.sweepStalledAtCutoff(ctx, func(time.Duration) string { return fixed })
+}
+
 // SweepStalledJobs requeues 'processing' jobs whose updated_at predates their
 // type's timeout plus grace, and terminally fails those whose attempt budget
 // is already spent — without the cap, a job that kills its worker (e.g. an
 // OOM'd ffmpeg) would requeue forever. Exported for tests and manual triggers.
 func (q *Queue) SweepStalledJobs(ctx context.Context) {
 	now := time.Now().UTC()
+	q.sweepStalledAtCutoff(ctx, func(timeout time.Duration) string {
+		return now.Add(-(timeout + stalledGrace)).Format(sqliteTimeLayout)
+	})
+}
 
+// sweepStalledAtCutoff applies the attempt-aware requeue/fail UPDATEs using
+// cutoffFor to compute each bucket's age gate. The periodic sweeper passes
+// now-(timeout+grace); startup recovery passes a fixed future cutoff.
+func (q *Queue) sweepStalledAtCutoff(ctx context.Context, cutoffFor func(timeout time.Duration) string) {
 	// Bucket tuned job types by their (timeout, attempt budget) pair so each
 	// bucket needs exactly one requeue and one terminal-fail UPDATE.
 	type sweepBudget struct {
@@ -171,7 +188,7 @@ func (q *Queue) SweepStalledJobs(ctx context.Context) {
 	}
 
 	for b, types := range buckets {
-		cutoff := now.Add(-(b.timeout + stalledGrace)).Format(sqliteTimeLayout)
+		cutoff := cutoffFor(b.timeout)
 		err := q.queries.RequeueStalledJobsOfTypes(ctx, dbgen.RequeueStalledJobsOfTypesParams{
 			Cutoff:      cutoff,
 			MaxAttempts: b.maxAttempts,
@@ -191,7 +208,7 @@ func (q *Queue) SweepStalledJobs(ctx context.Context) {
 	}
 
 	// Everything else runs under the default timeout and attempt budget.
-	cutoff := now.Add(-(defaultJobTimeout + stalledGrace)).Format(sqliteTimeLayout)
+	cutoff := cutoffFor(defaultJobTimeout)
 	err := q.queries.RequeueStalledJobsNotOfTypes(ctx, dbgen.RequeueStalledJobsNotOfTypesParams{
 		Cutoff:      cutoff,
 		MaxAttempts: defaultMaxAttempts,
