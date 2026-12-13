@@ -418,6 +418,54 @@ func TestSweep_ExhaustedAttemptsFailTerminally(t *testing.T) {
 	}
 }
 
+func TestStart_ExhaustedAttemptsFailTerminally(t *testing.T) {
+	q, db := newRetryQueue(t)
+
+	overBudgetID := enqueueID(t, q, "some_default_type")
+	underBudgetID := enqueueID(t, q, "some_default_type")
+	// Jobs left mid-processing after a crash; one already spent its attempt
+	// budget (e.g. OOM-kill on every run). No age backdate — startup recovery
+	// has no age gate.
+	if _, err := db.Exec(
+		`UPDATE jobs SET status = 'processing', attempts = ? WHERE id = ?`,
+		defaultMaxAttempts, overBudgetID,
+	); err != nil {
+		t.Fatalf("mark over budget: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE jobs SET status = 'processing', attempts = 1 WHERE id = ?`,
+		underBudgetID,
+	); err != nil {
+		t.Fatalf("mark under budget: %v", err)
+	}
+
+	// Drain Enqueue wakeups so Start's workers don't race the assertion.
+	for drained := false; !drained; {
+		select {
+		case <-q.notify:
+		default:
+			drained = true
+		}
+	}
+	q.Start(context.Background())
+	t.Cleanup(q.Stop)
+
+	over := getJob(t, q, overBudgetID)
+	if over.Status != "failed" {
+		t.Fatalf("over-budget job status = %q, want failed", over.Status)
+	}
+	if over.Error == nil || *over.Error == "" {
+		t.Fatalf("over-budget job error = %v, want non-empty", over.Error)
+	}
+	under := getJob(t, q, underBudgetID)
+	if under.Status != "pending" {
+		t.Fatalf("under-budget job status = %q, want pending", under.Status)
+	}
+	if under.Attempts != 1 {
+		t.Fatalf("under-budget job attempts = %d, want 1", under.Attempts)
+	}
+}
+
 func TestSettle_StaleWorkerCannotClobberReclaimedJob(t *testing.T) {
 	// A worker that outlives its timeout holds job.Attempts=N; once the sweep
 	// requeues the job and another worker re-claims it (attempts=N+1), the
