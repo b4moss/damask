@@ -30,9 +30,17 @@ UPDATE jobs SET status = 'failed', error = ?, updated_at = datetime('now')
 WHERE id = ? AND status = 'processing' AND attempts = ?;
 
 -- name: FailJobRetry :execrows
+-- run_after must be pre-formatted as YYYY-MM-DD HH:MM:SS (UTC) so SQLite
+-- datetime(run_after) can parse it; modernc.org/sqlite's time.Time binding
+-- stores RFC3339Nano which datetime() rejects (returns NULL).
 UPDATE jobs
-SET status = 'pending', error = ?, run_after = ?, updated_at = datetime('now')
-WHERE id = ? AND status = 'processing' AND attempts = ?;
+SET status = 'pending',
+    error = sqlc.narg(error),
+    run_after = CAST(sqlc.narg(run_after) AS TEXT),
+    updated_at = datetime('now')
+WHERE id = sqlc.arg(id)
+  AND status = 'processing'
+  AND attempts = sqlc.arg(attempts);
 
 -- name: RequeueStalledJobs :exec
 UPDATE jobs SET status = 'pending', updated_at = datetime('now')

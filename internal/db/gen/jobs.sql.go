@@ -7,7 +7,6 @@ package dbgen
 
 import (
 	"context"
-	"time"
 )
 
 const claimNextJob = `-- name: ClaimNextJob :one
@@ -218,17 +217,25 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) (int64, error)
 
 const failJobRetry = `-- name: FailJobRetry :execrows
 UPDATE jobs
-SET status = 'pending', error = ?, run_after = ?, updated_at = datetime('now')
-WHERE id = ? AND status = 'processing' AND attempts = ?
+SET status = 'pending',
+    error = ?1,
+    run_after = CAST(?2 AS TEXT),
+    updated_at = datetime('now')
+WHERE id = ?3
+  AND status = 'processing'
+  AND attempts = ?4
 `
 
 type FailJobRetryParams struct {
-	Error    *string    `json:"error"`
-	RunAfter *time.Time `json:"run_after"`
-	ID       string     `json:"id"`
-	Attempts int64      `json:"attempts"`
+	Error    *string `json:"error"`
+	RunAfter *string `json:"run_after"`
+	ID       string  `json:"id"`
+	Attempts int64   `json:"attempts"`
 }
 
+// run_after must be pre-formatted as YYYY-MM-DD HH:MM:SS (UTC) so SQLite
+// datetime(run_after) can parse it; modernc.org/sqlite's time.Time binding
+// stores RFC3339Nano which datetime() rejects (returns NULL).
 func (q *Queries) FailJobRetry(ctx context.Context, arg FailJobRetryParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, failJobRetry,
 		arg.Error,

@@ -109,6 +109,47 @@ func TestRetry_ExhaustedAttemptsFailTerminally(t *testing.T) {
 	}
 }
 
+// TestRetry_ClaimableAfterBackoffThenFailsAtMax asserts that settleFailure
+// stores run_after in a format SQLite's datetime() can parse. Without that,
+// ClaimNextJob's datetime(run_after) <= datetime('now') never matches and
+// the job stays pending forever — never retried, never failed.
+func TestRetry_ClaimableAfterBackoffThenFailsAtMax(t *testing.T) {
+	q, db := newRetryQueue(t)
+	q.Register("always_fail", func(context.Context, dbgen.Job) error {
+		return errors.New("always fails")
+	})
+	id := enqueueID(t, q, "always_fail")
+
+	maxAtt := MaxAttemptsFor("always_fail")
+	for attempt := int64(1); attempt <= maxAtt; attempt++ {
+		q.processNext(context.Background())
+
+		job := getJob(t, q, id)
+		if attempt < maxAtt {
+			if job.Status != "pending" {
+				t.Fatalf("after attempt %d: status = %q, want pending", attempt, job.Status)
+			}
+			var parsed sql.NullString
+			if err := db.QueryRow(`SELECT datetime(run_after) FROM jobs WHERE id = ?`, id).Scan(&parsed); err != nil {
+				t.Fatalf("after attempt %d: datetime(run_after): %v", attempt, err)
+			}
+			if !parsed.Valid {
+				t.Fatalf("after attempt %d: datetime(run_after) is NULL — stored format is not SQLite-parseable", attempt)
+			}
+			if _, err := db.Exec(`UPDATE jobs SET run_after = datetime(run_after, '-1 hour') WHERE id = ?`, id); err != nil {
+				t.Fatalf("after attempt %d: rewind run_after: %v", attempt, err)
+			}
+			continue
+		}
+		if job.Status != "failed" {
+			t.Fatalf("after attempt %d: status = %q, want failed", attempt, job.Status)
+		}
+		if job.Attempts != maxAtt {
+			t.Fatalf("attempts = %d, want %d", job.Attempts, maxAtt)
+		}
+	}
+}
+
 func TestRetry_PermanentErrorFailsOnFirstAttempt(t *testing.T) {
 	q, _ := newRetryQueue(t)
 	q.Register("invalid", func(context.Context, dbgen.Job) error {
@@ -453,7 +494,7 @@ func TestSettle_StaleWorkerCannotClobberReclaimedJob(t *testing.T) {
 	}
 	// Stale retry-requeue is a no-op.
 	errMsg := "late failure"
-	runAfter := time.Now().UTC().Add(time.Minute)
+	runAfter := time.Now().UTC().Add(time.Minute).Format(sqliteTimeLayout)
 	n, err = q.queries.FailJobRetry(ctx, dbgen.FailJobRetryParams{
 		Error: &errMsg, RunAfter: &runAfter, ID: id, Attempts: stale.Attempts,
 	})

@@ -467,7 +467,7 @@ func (q *Queue) settleFailure(ctx context.Context, job dbgen.Job, jobErr error) 
 	}
 
 	delay := retryBackoff(job.Attempts)
-	runAfter := time.Now().UTC().Add(delay)
+	runAfter := time.Now().UTC().Add(delay).Format(sqliteTimeLayout)
 	n, err := q.queries.FailJobRetry(ctx, dbgen.FailJobRetryParams{
 		Error:    &errMsg,
 		RunAfter: &runAfter,
