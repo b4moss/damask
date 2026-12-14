@@ -25,6 +25,7 @@ let sortKey = $state(localStorage.getItem('library-sort-key') ?? 'created_at')
 let sortAsc = $state(localStorage.getItem('library-sort-asc') === 'true')
 let fieldFilters = $state<FieldFilter[]>([])
 let generation = 0
+/** Bumped after every successful page load so AssetGrid can re-arm its sentinel observer. */
 let resetDone = $state(0)
 
 const assetsByCategory = $derived({
@@ -188,6 +189,7 @@ async function load(reset = false) {
   }
   const myGen = generation
   loading = true
+  let loaded = false
   try {
     const result = await assetApi.list({
       cursor: nextCursor ?? undefined,
@@ -208,11 +210,17 @@ async function load(reset = false) {
     similarity = result.similarity ?? null
     similarToNotIndexed = !!result.similar_to_not_indexed
     similarToNoMatches = !!result.similar_to_no_matches
-    if (reset) resetDone++
+    loaded = true
   } catch {
     // 401 redirect handled by api client
   } finally {
-    if (myGen === generation) loading = false
+    if (myGen === generation) {
+      loading = false
+      // Re-arm on append as well as reset: IntersectionObserver will not
+      // re-notify while the sentinel stays intersecting after a load.
+      // Bump after clearing loading so the new observer callback can proceed.
+      if (loaded) resetDone++
+    }
     initialLoad = false
   }
 }
