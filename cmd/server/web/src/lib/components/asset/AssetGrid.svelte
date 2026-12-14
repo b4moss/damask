@@ -1,6 +1,7 @@
 <script lang="ts">
   import { assetApi, formatBytes, mimeCategory, type Asset } from '$lib/api'
   import { assetsStore } from '$lib/stores/assets.svelte'
+  import { authStore } from '$lib/stores/auth.svelte'
   import { selectionStore } from '$lib/stores/selection.svelte'
   import { uploadsStore } from '$lib/stores/uploads.svelte'
   import AssetCard from '$lib/components/asset/AssetCard.svelte'
@@ -72,6 +73,8 @@
 
   let zoom = $derived(statusBarStore.zoom)
   let maxZoom = $derived(statusBarStore.maxZoom)
+  const canSelect = $derived(authStore.role !== 'viewer')
+  const selectionActive = $derived(selectionStore.selectedIds.size > 0)
   const sourceAsset = $derived.by(() => {
     const meta = assetsStore.similarity
     if (!meta) return null
@@ -124,8 +127,23 @@
     return []
   })
 
+  // Last non-empty mimetype group index — sentinel must sit here, not on the
+  // final CATEGORY_ORDER entry (which may be empty and never rendered).
+  const lastNonEmptyCategoryIndex = $derived.by(() => {
+    if (sort !== 'mimetype') return -1
+    let last = -1
+    for (let i = 0; i < CATEGORY_ORDER.length; i++) {
+      if ((assetsByCategory[CATEGORY_ORDER[i]] ?? []).length > 0) last = i
+    }
+    return last
+  })
+
   $effect(() => {
-    void assetsStore.resetDone // re-create observer after each reset so it fires immediately if sentinel is already visible
+    // Re-create the observer after every successful page load (resetDone), not
+    // only list resets. IntersectionObserver only notifies on intersection
+    // *transitions*; after an append the sentinel often stays intersecting, so
+    // without re-arming, paging stops around page 2 (~40 items at limit 20).
+    void assetsStore.resetDone
     if (!sentinel) return
     const el = sentinel
     const observer = new IntersectionObserver(
@@ -138,7 +156,7 @@
           await assetsStore.load()
         }
       },
-      { rootMargin: '200px' }
+      { root: mainEl ?? null, rootMargin: '200px' }
     )
     observer.observe(el)
     return () => observer.disconnect()
@@ -217,7 +235,23 @@
               : []}
             requiresFields={uploadsStore.recentlyUploadedIds.has(asset.id)}
             isSelected={selectionStore.selectedIds.has(asset.id)}
+            {selectionActive}
+            showCheckbox={canSelect}
             onclick={(e) => onCardClick(asset, globalIndex, e)}
+            onToggleSelect={(e) => {
+              if (!canSelect) return
+              if (e.shiftKey) {
+                selectionStore.handleCardClick(
+                  asset,
+                  globalIndex,
+                  assetsStore.assets,
+                  e,
+                  true
+                )
+                return
+              }
+              selectionStore.toggle(asset, globalIndex)
+            }}
             onLongPress={() => {
               selectionStore.toggle(asset, globalIndex)
             }}
@@ -398,7 +432,7 @@
               >{group.length}</span
             >
           </div>
-          {@render assetCardGrid(group, catIndex >= CATEGORY_ORDER.length - 1)}
+          {@render assetCardGrid(group, catIndex === lastNonEmptyCategoryIndex)}
         </div>
       {/if}
     {/each}

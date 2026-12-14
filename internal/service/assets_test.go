@@ -592,6 +592,60 @@ func TestAssetService_BulkMoveProject_ClearProject(t *testing.T) {
 	}
 }
 
+// --- BulkMoveFolder ---
+
+func TestAssetService_BulkMoveFolder_OK(t *testing.T) {
+	t.Parallel()
+	svc, repo := newAssetSvc(t)
+	repo.Seed(
+		repository.Asset{ID: "a1", WorkspaceID: "ws_1", OriginalFilename: "a.jpg", MimeType: "image/jpeg"},
+		repository.Asset{ID: "a2", WorkspaceID: "ws_1", OriginalFilename: "b.jpg", MimeType: "image/jpeg"},
+	)
+	folderID := "fld_1"
+	projectID := "proj_1"
+
+	err := svc.BulkMoveFolder(context.Background(), "ws_1", []string{"a1", "a2"}, &folderID, &projectID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	dto, _ := svc.Get(context.Background(), "ws_1", "a1")
+	if dto.FolderID == nil || *dto.FolderID != "fld_1" {
+		t.Errorf("FolderID: got %v, want fld_1", dto.FolderID)
+	}
+	if dto.ProjectID == nil || *dto.ProjectID != "proj_1" {
+		t.Errorf("ProjectID: got %v, want proj_1", dto.ProjectID)
+	}
+}
+
+func TestAssetService_BulkMoveFolder_ClearFolder(t *testing.T) {
+	t.Parallel()
+	svc, repo := newAssetSvc(t)
+	proj := "proj_1"
+	folder := "fld_1"
+	repo.Seed(
+		repository.Asset{
+			ID:               "a1",
+			WorkspaceID:      "ws_1",
+			OriginalFilename: "a.jpg",
+			MimeType:         "image/jpeg",
+			ProjectID:        &proj,
+			FolderID:         &folder,
+		},
+	)
+
+	err := svc.BulkMoveFolder(context.Background(), "ws_1", []string{"a1"}, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	dto, _ := svc.Get(context.Background(), "ws_1", "a1")
+	if dto.FolderID != nil {
+		t.Errorf("expected FolderID cleared, got %q", *dto.FolderID)
+	}
+	if dto.ProjectID == nil || *dto.ProjectID != "proj_1" {
+		t.Errorf("expected ProjectID retained, got %v", dto.ProjectID)
+	}
+}
+
 // --- GetComments ---
 
 func TestAssetService_GetComments_OK(t *testing.T) {

@@ -220,6 +220,33 @@ export interface paths {
       };
     };
   };
+  readonly "/api/v1/assets/bulk/folder": {
+    /** Assigns all listed assets to the given folder. The target project is derived from the folder. Set <code>folder_id</code> to null to clear the folder assignment without changing each asset's project. Assets not found in the workspace are silently skipped. */
+    readonly post: {
+      readonly parameters: {
+        readonly body: {
+          /** Asset IDs and optional folder ID */
+          readonly body: definitions["api.BulkFolderRequest"];
+        };
+      };
+      readonly responses: {
+        /** No Content */
+        readonly 204: never;
+        /** Not authenticated */
+        readonly 401: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+        /** Folder not found */
+        readonly 404: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+        /** Validation failed */
+        readonly 422: {
+          readonly schema: definitions["api.ValidationErrorResponse"];
+        };
+      };
+    };
+  };
   readonly "/api/v1/assets/bulk/project": {
     /** Assigns all listed assets to the given project. Set <code>project_id</code> to null to remove assets from their current project. Assets not found in the workspace are silently skipped. */
     readonly post: {
@@ -4263,6 +4290,11 @@ export interface definitions {
   };
   readonly "api.BulkFieldsPreviewResponse": {
     readonly fields: readonly definitions["api.BulkFieldPreviewEntry"][];
+  };
+  readonly "api.BulkFolderRequest": {
+    readonly asset_ids: readonly string[];
+    /** @description null = clear folder assignment */
+    readonly folder_id: string;
   };
   readonly "api.BulkManualRunResponse": {
     readonly count: number;

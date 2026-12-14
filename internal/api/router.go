@@ -407,6 +407,7 @@ func NewRouter(
 	// Assets — bulk routes must be registered before /:id to avoid conflict
 	api.Post("/assets/bulk/tag", auth.RequireRole(getRoleFn, auth.Editor), s.handleBulkTag)
 	api.Post("/assets/bulk/project", auth.RequireRole(getRoleFn, auth.Editor), s.handleBulkProject)
+	api.Post("/assets/bulk/folder", auth.RequireRole(getRoleFn, auth.Editor), s.handleBulkFolder)
 	api.Delete("/assets/bulk", auth.RequireRole(getRoleFn, auth.Owner), s.handleBulkDelete)
 	api.Post(
 		"/assets/bulk/fields/preview",

@@ -10,9 +10,9 @@ Click **Upload** in the top bar or press `Ctrl+U`. You can upload multiple files
 
 ## Selecting assets
 
-- Click an asset to select it
-- `Shift+click` to extend the selection
-- Hover over an asset and check the checkbox that appears to add it to a multi-selection
+- Click an asset to open its detail view
+- Hover over an asset and use the checkbox at the top-left to select it (once any asset is selected, checkboxes stay visible on every card)
+- `Shift+click` a checkbox to extend the selection as a range
 - `Ctrl+A` to select all visible assets
 - `Ctrl+Shift+I` to invert the selection
 - `Escape` to clear the selection

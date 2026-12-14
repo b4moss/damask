@@ -189,6 +189,16 @@ func (r *AssetRepo) SetProject(_ context.Context, workspaceID, assetID string, p
 	)
 }
 
+func (r *AssetRepo) SetFolder(_ context.Context, workspaceID, assetID string, folderID *string) error {
+	return r.mapStore.mutate("asset", assetID, workspaceID,
+		func(a repository.Asset) string { return a.WorkspaceID },
+		func(a repository.Asset) (repository.Asset, error) {
+			a.FolderID = folderID
+			return a, nil
+		},
+	)
+}
+
 // findWatermark returns the oldest asset satisfying inScope whose filename contains
 // "watermark" (case-insensitive), or ErrNotFound.
 func (r *AssetRepo) findWatermark(workspaceID string, inScope func(repository.Asset) bool) (repository.Asset, error) {

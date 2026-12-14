@@ -22,6 +22,12 @@
     draggedIds?: string[]
     isSelected?: boolean
     onLongPress?: () => void
+    /** When true, at least one asset is selected — show checkboxes on every card */
+    selectionActive?: boolean
+    /** Hide for viewer role; grid view only */
+    showCheckbox?: boolean
+    /** Checkbox click: toggle or Shift+range. Must not open the detail view. */
+    onToggleSelect?: (e: MouseEvent) => void
   }
 
   let {
@@ -34,7 +40,12 @@
     draggedIds = [],
     isSelected = false,
     onLongPress,
+    selectionActive = false,
+    showCheckbox = false,
+    onToggleSelect,
   }: Props = $props()
+
+  const checkboxVisible = $derived(isSelected || selectionActive)
 
   const hasRequiredFields = $derived(
     customFieldsStore.assetFields.some((f) => f.required)
@@ -51,7 +62,11 @@
   }
 </script>
 
-<div class="flex w-full flex-col {gridMode === 'spaced' ? 'gap-2' : ''}">
+<div
+  class="group relative flex w-full flex-col {gridMode === 'spaced'
+    ? 'gap-2'
+    : ''}"
+>
   <button
     type="button"
     draggable="true"
@@ -62,7 +77,7 @@
       : {
           onLongPress: () => {},
         }}
-    class="asset-card group relative flex w-full flex-col {gridMode === 'spaced'
+    class="asset-card relative flex w-full flex-col {gridMode === 'spaced'
       ? 'rounded-xl'
       : 'rounded-lg'} bg-white text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 dark:bg-[var(--bg-surface)] dark:shadow-none dark:ring-inset dark:hover:shadow-none dark:focus-visible:ring-indigo-500 {isSelected
       ? 'selected'
@@ -127,11 +142,15 @@
       ]}"
       style="aspect-ratio: 4/3"
     >
-      <!-- Status dot -->
+      <!-- Status dot (hidden while the select checkbox is shown) -->
       <div
-        class="absolute top-2.5 left-2.5 h-3 w-3 rounded-full {DOT_COLORS[
+        class="absolute top-2.5 left-2.5 h-3 w-3 rounded-full transition-opacity {DOT_COLORS[
           category
-        ]}"
+        ]} {showCheckbox
+          ? checkboxVisible
+            ? 'opacity-0'
+            : 'group-hover:opacity-0'
+          : ''}"
       ></div>
 
       <!-- Required fields nudge -->
@@ -235,6 +254,29 @@
       </div>
     {/if}
   </button>
+
+  {#if showCheckbox && onToggleSelect}
+    <!-- Sibling of the card button so we avoid nested interactive content -->
+    <div
+      data-testid="asset-select-checkbox"
+      class="absolute top-2 left-2 z-30 transition-opacity {checkboxVisible
+        ? 'pointer-events-auto opacity-100'
+        : 'pointer-events-none opacity-0'} group-hover:pointer-events-auto group-hover:opacity-100"
+    >
+      <input
+        type="checkbox"
+        class="h-4 w-4 cursor-pointer rounded border-gray-300 bg-white/90 text-indigo-600 shadow-sm focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900/80"
+        checked={isSelected}
+        aria-label={m.select_asset()}
+        onclick={(e) => {
+          // Keep native checked in sync with selection; only block card open.
+          e.stopPropagation()
+          onToggleSelect(e)
+        }}
+        onmousedown={(e) => e.stopPropagation()}
+      />
+    </div>
+  {/if}
 
   {#if gridMode === 'spaced'}
     <p

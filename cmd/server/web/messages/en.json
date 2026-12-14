@@ -303,6 +303,8 @@
   "no_activity_yet": "No activity yet.",
   "system": "System",
   "project": "Project",
+  "folder": "Folder",
+  "select_a_project": "Select a project first",
   "never": "Never",
   "disabled": "disabled'",
   "error": "error",
@@ -1284,5 +1286,6 @@
   "project_guidelines_saved": "Guidelines saved",
   "project_guidelines_save_failed": "Could not save guidelines",
   "image_with_prompt_use_guidelines": "Apply guidelines from {name}",
-  "image_with_prompt_use_guidelines_hint": "Adds the project description and guidelines before your prompt."
+  "image_with_prompt_use_guidelines_hint": "Adds the project description and guidelines before your prompt.",
+  "select_asset": "Select asset"
 }

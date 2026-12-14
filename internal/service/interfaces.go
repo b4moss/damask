@@ -39,6 +39,11 @@ type AssetService interface {
 	BulkRemoveTag(ctx context.Context, workspaceID, tagName string, assetIDs []string) error
 	// BulkMoveProject assigns all given assets to projectID (nil = remove project).
 	BulkMoveProject(ctx context.Context, workspaceID string, assetIDs []string, projectID *string) error
+	// BulkMoveFolder assigns all given assets to folderID (nil = clear folder).
+	// When projectID is non-nil (typically derived from the target folder), assets are
+	// also assigned to that project. When clearing the folder, pass projectID=nil to
+	// leave each asset's project unchanged.
+	BulkMoveFolder(ctx context.Context, workspaceID string, assetIDs []string, folderID, projectID *string) error
 	// GetComments returns all share comments posted on an asset.
 	GetComments(ctx context.Context, workspaceID, assetID string) ([]AssetCommentDTO, error)
 	// CountVersionsByAsset returns the number of non-deleted versions for an asset.

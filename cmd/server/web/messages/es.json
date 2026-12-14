@@ -714,6 +714,8 @@
   "processing": "Procesando",
   "processing_thumbnail": "Procesando miniatura…",
   "project": "Proyecto",
+  "folder": "Carpeta",
+  "select_a_project": "Selecciona primero un proyecto",
   "project_create_failed": "No se pudo crear el proyecto",
   "project_details": "Detalles del proyecto",
   "project_fields": "Campos de proyecto",
@@ -1283,5 +1285,6 @@
   "project_guidelines_saved": "Directrices guardadas",
   "project_guidelines_save_failed": "No se pudieron guardar las directrices",
   "image_with_prompt_use_guidelines": "Aplicar las directrices de {name}",
-  "image_with_prompt_use_guidelines_hint": "Añade la descripción y las directrices del proyecto antes de tu prompt."
+  "image_with_prompt_use_guidelines_hint": "Añade la descripción y las directrices del proyecto antes de tu prompt.",
+  "select_asset": "Seleccionar activo"
 }

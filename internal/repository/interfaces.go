@@ -40,6 +40,8 @@ type AssetRepository interface {
 	BatchVariantCounts(ctx context.Context, assetIDs []string) (map[string]int64, error)
 	// SetProject assigns or clears the project for an asset (projectID = nil clears it).
 	SetProject(ctx context.Context, workspaceID, assetID string, projectID *string) error
+	// SetFolder assigns or clears the folder for an asset (folderID = nil clears it).
+	SetFolder(ctx context.Context, workspaceID, assetID string, folderID *string) error
 	// FindWatermarkInFolder returns the oldest asset in folderID whose filename contains
 	// "watermark" (case-insensitive), or ErrNotFound.
 	FindWatermarkInFolder(ctx context.Context, workspaceID, folderID string) (Asset, error)
