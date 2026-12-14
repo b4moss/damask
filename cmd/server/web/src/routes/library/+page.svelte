@@ -323,7 +323,7 @@
           : null)
       if (!asset) return
       const a = document.createElement('a')
-      a.href = assetApi.fileUrl(asset.id)
+      a.href = assetApi.fileUrl(asset.id, { download: true })
       a.download = asset.original_filename
       a.click()
     },
@@ -360,7 +360,7 @@
     'lightbox.download': () => {
       if (!selectedAsset) return
       const a = document.createElement('a')
-      a.href = assetApi.fileUrl(selectedAsset.id)
+      a.href = assetApi.fileUrl(selectedAsset.id, { download: true })
       a.download = selectedAsset.original_filename
       a.click()
     },

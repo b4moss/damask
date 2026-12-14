@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"log/slog"
-	"mime"
 	"strconv"
 	"strings"
 	"time"
@@ -720,29 +719,26 @@ func (s *Server) handleGetAssetFile(c fiber.Ctx) error {
 		return nil
 	}
 
-	_, storageSpan := telemetry.StartSpan(c.Context(), "api.assets.storage_get",
-		attribute.String("damask.asset_id", id),
-		attribute.String("damask.storage.key", version.StorageKey),
-	)
-	rc, err := s.storage.Get(c.Context(), version.StorageKey)
-	telemetry.EndSpan(storageSpan, err)
-	if err != nil {
-		return errRes(c, fiber.StatusNotFound, "file not found")
-	}
-
 	if !audit.IsBrowserPrefetch(c.Get("Sec-Fetch-Dest")) {
 		s.assets.WriteAssetDownloadedAsync(claims.WorkspaceID, assetDTO.ID, claims.UserID)
 	}
 
-	c.Set("Content-Type", assetDTO.MimeType)
-	c.Set(
-		"Content-Disposition",
-		mime.FormatMediaType("inline", map[string]string{apiFilenameKey: assetDTO.OriginalFilename}),
+	_, storageSpan := telemetry.StartSpan(c.Context(), "api.assets.storage_get",
+		attribute.String("damask.asset_id", id),
+		attribute.String("damask.storage.key", version.StorageKey),
 	)
-	if version.Size > 0 {
-		c.Set("Content-Length", strconv.FormatInt(version.Size, 10))
-	}
-	return c.SendStream(rc)
+	err = s.streamAssetFile(
+		c,
+		assetDTO.MimeType,
+		assetDTO.OriginalFilename,
+		version.StorageKey,
+		claims.WorkspaceID,
+		assetDTO.ID,
+		version.ID,
+		version.Size,
+	)
+	telemetry.EndSpan(storageSpan, err)
+	return err
 }
 
 // handleGetAssetThumb serves the asset thumbnail as a JPEG image.

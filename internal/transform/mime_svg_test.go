@@ -70,3 +70,10 @@ func TestIsSVGMime(t *testing.T) {
 		t.Fatal("PNG must not be treated as SVG")
 	}
 }
+
+func TestMimeToExt_SVG(t *testing.T) {
+	ext := MimeToExt(MimeImageSVG)
+	if ext != ".svg" && ext != ".svgz" {
+		t.Fatalf("MimeToExt(svg) = %q, want .svg", ext)
+	}
+}

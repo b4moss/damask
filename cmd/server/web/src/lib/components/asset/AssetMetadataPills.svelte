@@ -89,7 +89,7 @@
       class="absolute right-0 top-full z-20 mt-1 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
     >
       <a
-        href={assetApi.fileUrl(asset.id)}
+        href={assetApi.fileUrl(asset.id, { download: true })}
         download={asset.original_filename}
         class="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-800"
         onclick={closeDropdown}

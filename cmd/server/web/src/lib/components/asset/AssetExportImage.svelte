@@ -25,7 +25,7 @@
       <option value="pdf">PDF</option>
     </select>
     <a
-      href={assetApi.fileUrl(asset.id)}
+      href={assetApi.fileUrl(asset.id, { download: true })}
       download={asset.original_filename}
       class="flex items-center justify-center rounded-xl bg-indigo-600 px-3.5 py-2.5 text-white transition-colors hover:bg-indigo-700"
       aria-label="Download"

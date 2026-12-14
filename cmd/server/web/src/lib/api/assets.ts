@@ -195,9 +195,10 @@ export const assetApi = {
     return `${base}?v=${encodeURIComponent(v)}`
   },
 
-  /** GET /api/v1/assets/:id/file — original file URL for an asset. */
-  fileUrl(id: string): string {
-    return `${API_BASE}/api/v1/assets/${id}/file`
+  /** GET /api/v1/assets/:id/file — preview URL (sanitized SVG) or original with ?download=1. */
+  fileUrl(id: string, opts?: { download?: boolean }): string {
+    const base = `${API_BASE}/api/v1/assets/${id}/file`
+    return opts?.download ? `${base}?download=1` : base
   },
 
   /** GET /api/v1/assets/:id/comments — list comments for an asset. */

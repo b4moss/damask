@@ -37,6 +37,9 @@ type PublicAssetDTO struct {
 
 // PublicAssetFileDTO carries file-serving data for a shared asset download.
 type PublicAssetFileDTO struct {
+	WorkspaceID      string
+	AssetID          string
+	VersionID        string
 	MimeType         string
 	OriginalFilename string
 	StorageKey       string
@@ -155,6 +158,9 @@ func (s *sharePublicService) GetAssetFile(ctx context.Context, assetID string) (
 		return nil, err
 	}
 	return &PublicAssetFileDTO{
+		WorkspaceID:      f.WorkspaceID,
+		AssetID:          f.AssetID,
+		VersionID:        f.VersionID,
 		MimeType:         f.MimeType,
 		OriginalFilename: f.OriginalFilename,
 		StorageKey:       f.StorageKey,

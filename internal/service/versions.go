@@ -261,6 +261,8 @@ func (s *versionService) UploadNewVersion(
 		return nil, err
 	}
 
+	maybeStoreSanitizedSVGPreview(ctx, s.storage, p.WorkspaceID, p.AssetID, created.ID, mimeType, tmpPath)
+
 	newVersion := toVersionDTO(created)
 	newVersion.IsCurrent = true
 

@@ -183,12 +183,16 @@ func (r *shareRepo) GetPublicAsset(ctx context.Context, assetID string) (reposit
 
 func (r *shareRepo) GetPublicAssetFile(ctx context.Context, assetID string) (repository.PublicAssetFile, error) {
 	row := r.d.Reader.QueryRowContext(ctx, `
-		SELECT a.mime_type, a.original_filename, v.storage_key, v.content_hash, v.size, v.created_at
+		SELECT a.workspace_id, a.id, v.id, a.mime_type, a.original_filename,
+		       v.storage_key, v.content_hash, v.size, v.created_at
 		FROM assets a
 		JOIN asset_versions v ON v.asset_id = a.id AND v.is_current = 1 AND v.deleted_at IS NULL
 		WHERE a.id = ?`, assetID)
 	var f repository.PublicAssetFile
 	if err := row.Scan(
+		&f.WorkspaceID,
+		&f.AssetID,
+		&f.VersionID,
 		&f.MimeType,
 		&f.OriginalFilename,
 		&f.StorageKey,
