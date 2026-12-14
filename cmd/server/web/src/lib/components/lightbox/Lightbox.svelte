@@ -14,7 +14,9 @@
   import AssetTags from '$lib/components/asset/AssetTags.svelte'
   import AssetCollections from '$lib/components/asset/AssetCollections.svelte'
   import AssetProject from '$lib/components/asset/AssetProject.svelte'
+  import AssetFolder from '$lib/components/asset/AssetFolder.svelte'
   import AssetCustomFields from '$lib/components/asset/AssetCustomFields.svelte'
+  import { foldersStore } from '$lib/stores/folders.svelte'
   import AssetMetadataPills from '$lib/components/asset/AssetMetadataPills.svelte'
   import SharedAsset from '$lib/components/SharedAsset.svelte'
   import MediaTagsTab from '$lib/components/MediaTagsTab.svelte'
@@ -174,6 +176,21 @@
       ? (projectsStore.projects.find((p) => p.id === asset?.project_id) ?? null)
       : null
   )
+
+  const projectFolders = $derived(
+    asset?.project_id
+      ? (foldersStore.foldersByProject[asset.project_id] ?? [])
+      : []
+  )
+
+  $effect(() => {
+    const projectId = asset?.project_id
+    if (!projectId) return
+    const loaded = projectId in foldersStore.foldersByProject
+    const stale = foldersStore.staleProjects.has(projectId)
+    if (loaded && !stale) return
+    void foldersStore.loadForProject(projectId)
+  })
 
   async function onOpenAsset(assetId: string) {
     const nextAsset =
@@ -357,6 +374,21 @@
           <AssetCollections {asset} />
           {#if authStore.role !== 'viewer' || activeProject}
             <AssetProject {asset} {activeProject} />
+          {/if}
+          {#if authStore.role !== 'viewer' || asset.folder_id || asset.project_id}
+            <AssetFolder
+              {asset}
+              {projectFolders}
+              onUpdated={(patch) => {
+                if (!asset) return
+                const updated = { ...asset, ...patch }
+                asset = updated
+                if (assetDetail?.id === updated.id) {
+                  assetDetail = { ...assetDetail, ...patch }
+                }
+                onAssetUpdated?.(updated)
+              }}
+            />
           {/if}
           <AssetCustomFields {asset} />
         </div>

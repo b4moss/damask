@@ -508,6 +508,50 @@ func (s *assetService) BulkMoveProject(
 	return nil
 }
 
+func (s *assetService) BulkMoveFolder(
+	ctx context.Context,
+	workspaceID string,
+	assetIDs []string,
+	folderID, projectID *string,
+) (err error) {
+	ctx, span := apptelemetry.StartSpan(ctx, "service.assets.bulk_move_folder",
+		attribute.String("damask.workspace_id", workspaceID),
+		attribute.Int("damask.assets.requested_count", len(assetIDs)),
+		attribute.Bool("damask.folder.clear", folderID == nil),
+	)
+	defer func() {
+		apptelemetry.EndSpan(span, err)
+		if err != nil {
+			slog.ErrorContext(
+				ctx,
+				"asset bulk folder move failed",
+				"workspace_id",
+				workspaceID,
+				"asset_count",
+				len(assetIDs),
+				"error",
+				err,
+			)
+		}
+	}()
+
+	for _, assetID := range assetIDs {
+		if _, getErr := s.assets.GetByID(ctx, workspaceID, assetID); getErr != nil {
+			continue // skip assets not in this workspace
+		}
+		if err = s.assets.SetFolder(ctx, workspaceID, assetID, folderID); err != nil {
+			return err
+		}
+		// When moving into a folder, also assign the folder's project.
+		if projectID != nil {
+			if err = s.assets.SetProject(ctx, workspaceID, assetID, projectID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *assetService) GetComments(ctx context.Context, workspaceID, assetID string) ([]AssetCommentDTO, error) {
 	if _, err := s.assets.GetByID(ctx, workspaceID, assetID); err != nil {
 		return nil, err

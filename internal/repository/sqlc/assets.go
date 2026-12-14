@@ -727,6 +727,14 @@ func (r *assetRepo) SetProject(ctx context.Context, workspaceID, assetID string,
 	})
 }
 
+func (r *assetRepo) SetFolder(ctx context.Context, workspaceID, assetID string, folderID *string) error {
+	return r.d.WQ.UpdateAssetFolder(ctx, dbgen.UpdateAssetFolderParams{
+		ID:          assetID,
+		WorkspaceID: workspaceID,
+		FolderID:    folderID,
+	})
+}
+
 func (r *assetRepo) FindWatermarkInFolder(ctx context.Context, workspaceID, folderID string) (repository.Asset, error) {
 	row, err := r.d.RQ.FindWatermarkAssetInFolder(ctx, dbgen.FindWatermarkAssetInFolderParams{
 		WorkspaceID: workspaceID,

@@ -474,6 +474,60 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/assets/bulk/folder": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Assigns all listed assets to the given folder. The target project is derived from the folder. Set \u003ccode\u003efolder_id\u003c/code\u003e to null to clear the folder assignment without changing each asset's project. Assets not found in the workspace are silently skipped.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Assets"
+                ],
+                "summary": "Bulk assign assets to a folder",
+                "parameters": [
+                    {
+                        "description": "Asset IDs and optional folder ID",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/api.BulkFolderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Not authenticated",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Folder not found",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Validation failed",
+                        "schema": {
+                            "$ref": "#/definitions/api.ValidationErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/assets/bulk/project": {
             "post": {
                 "security": [
@@ -8546,6 +8600,25 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/api.BulkFieldPreviewEntry"
                     }
+                }
+            }
+        },
+        "api.BulkFolderRequest": {
+            "type": "object",
+            "required": [
+                "asset_ids",
+                "folder_id"
+            ],
+            "properties": {
+                "asset_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "folder_id": {
+                    "description": "null = clear folder assignment",
+                    "type": "string"
                 }
             }
         },

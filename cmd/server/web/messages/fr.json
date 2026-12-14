@@ -714,6 +714,7 @@
   "processing": "Traitement en cours",
   "processing_thumbnail": "Génération de la miniature…",
   "project": "Projet",
+  "folder": "Dossier",
   "project_create_failed": "Impossible de créer le projet",
   "project_details": "Détails du projet",
   "project_fields": "Champs de projet",
