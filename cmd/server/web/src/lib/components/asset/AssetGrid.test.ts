@@ -1,7 +1,15 @@
 import type { Asset, AssetListResponse } from '$lib/api'
 import { assetsStore } from '$lib/stores/assets.svelte'
 import { render, waitFor } from '@testing-library/svelte'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import AssetGrid from './AssetGrid.svelte'
 
 const { mockList } = vi.hoisted(() => ({
@@ -60,7 +68,7 @@ type MockObserverInstance = {
 function installIntersectionObserverMock() {
   const instances: MockObserverInstance[] = []
 
-  class MockIntersectionObserver implements IntersectionObserver {
+  class MockIntersectionObserver {
     readonly root: Element | Document | null = null
     readonly rootMargin: string
     readonly thresholds: ReadonlyArray<number> = [0]
@@ -90,7 +98,7 @@ function installIntersectionObserverMock() {
         if (this.el !== el) return
         this.callback(
           [{ isIntersecting: true, target: el } as IntersectionObserverEntry],
-          this
+          this as unknown as IntersectionObserver
         )
       })
     }

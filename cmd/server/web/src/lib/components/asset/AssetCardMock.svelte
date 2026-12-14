@@ -15,6 +15,6 @@
   let { asset, onclick }: Props = $props()
 </script>
 
-<button type="button" data-testid="asset-card" onclick={onclick}>
+<button type="button" data-testid="asset-card" {onclick}>
   {asset.original_filename}
 </button>
