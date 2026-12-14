@@ -330,6 +330,19 @@ definitions:
     required:
     - fields
     type: object
+  api.BulkFolderRequest:
+    properties:
+      asset_ids:
+        items:
+          type: string
+        type: array
+      folder_id:
+        description: null = clear folder assignment
+        type: string
+    required:
+    - asset_ids
+    - folder_id
+    type: object
   api.BulkManualRunResponse:
     properties:
       count:
@@ -4320,6 +4333,43 @@ paths:
       summary: Preview bulk field overwrite impact
       tags:
       - Custom Fields
+  /api/v1/assets/bulk/folder:
+    post:
+      consumes:
+      - application/json
+      description: Assigns all listed assets to the given folder. The target project
+        is derived from the folder. Set <code>folder_id</code> to null to clear the
+        folder assignment without changing each asset's project. Assets not found
+        in the workspace are silently skipped.
+      parameters:
+      - description: Asset IDs and optional folder ID
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.BulkFolderRequest'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Not authenticated
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "404":
+          description: Folder not found
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "422":
+          description: Validation failed
+          schema:
+            $ref: '#/definitions/api.ValidationErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Bulk assign assets to a folder
+      tags:
+      - Assets
   /api/v1/assets/bulk/project:
     post:
       consumes:

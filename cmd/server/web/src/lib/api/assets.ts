@@ -169,6 +169,14 @@ export const assetApi = {
       body: JSON.stringify({ asset_ids: assetIds, project_id: projectId }),
     }),
 
+  /** POST /api/v1/assets/bulk/folder (editor+) — assign multiple assets to a folder.
+   * Pass null to clear the folder assignment. The server derives project_id from the folder. */
+  bulkFolder: (assetIds: string[], folderId: string | null) =>
+    apiFetch<void>('/api/v1/assets/bulk/folder', {
+      method: 'POST',
+      body: JSON.stringify({ asset_ids: assetIds, folder_id: folderId }),
+    }),
+
   /** DELETE /api/v1/assets/bulk (owner only) — delete multiple assets. */
   bulkDelete: (assetIds: string[]) =>
     apiFetch<void>('/api/v1/assets/bulk', {

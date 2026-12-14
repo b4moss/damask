@@ -406,6 +406,19 @@ func (r *BulkProjectRequest) Valid(_ context.Context) map[string]string {
 	return p
 }
 
+type BulkFolderRequest struct {
+	AssetIDs []string `json:"asset_ids"`
+	FolderID *string  `json:"folder_id"` // null = clear folder assignment
+}
+
+func (r *BulkFolderRequest) Valid(_ context.Context) map[string]string {
+	p := map[string]string{}
+	if len(r.AssetIDs) == 0 {
+		p["asset_ids"] = validationRequired
+	}
+	return p
+}
+
 type UpdateAssetFolderRequest struct {
 	FolderID *string `json:"folder_id"`
 }

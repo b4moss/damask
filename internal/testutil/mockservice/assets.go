@@ -21,6 +21,7 @@ type MockAssetService struct {
 	BulkTagFn                       func(ctx context.Context, workspaceID, tagName string, assetIDs []string) error
 	BulkRemoveTagFn                 func(ctx context.Context, workspaceID, tagName string, assetIDs []string) error
 	BulkMoveProjectFn               func(ctx context.Context, workspaceID string, assetIDs []string, projectID *string) error
+	BulkMoveFolderFn                func(ctx context.Context, workspaceID string, assetIDs []string, folderID, projectID *string) error
 	GetCommentsFn                   func(ctx context.Context, workspaceID, assetID string) ([]service.AssetCommentDTO, error)
 	CountVersionsByAssetFn          func(ctx context.Context, assetID string) (int64, error)
 	CountVariantsByCurrentVersionFn func(ctx context.Context, assetID string) (int64, error)
@@ -113,6 +114,18 @@ func (m *MockAssetService) BulkMoveProject(
 ) error {
 	if m.BulkMoveProjectFn != nil {
 		return m.BulkMoveProjectFn(ctx, workspaceID, assetIDs, projectID)
+	}
+	return nil
+}
+
+func (m *MockAssetService) BulkMoveFolder(
+	ctx context.Context,
+	workspaceID string,
+	assetIDs []string,
+	folderID, projectID *string,
+) error {
+	if m.BulkMoveFolderFn != nil {
+		return m.BulkMoveFolderFn(ctx, workspaceID, assetIDs, folderID, projectID)
 	}
 	return nil
 }

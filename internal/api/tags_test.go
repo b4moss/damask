@@ -298,6 +298,91 @@ func TestBulkProject(t *testing.T) {
 	}
 }
 
+func TestBulkFolder(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+	p := createProject(t, env, owner.Cookie, "Batch", "#abcdef")
+	folder := createFolder(t, env, owner.Cookie, p.ID, "Inbox", nil)
+
+	a1 := uploadTestAsset(t, env, owner)
+	a2 := uploadTestAsset(t, env, owner)
+
+	body := fmt.Sprintf(`{"asset_ids":[%q,%q],"folder_id":%q}`, a1, a2, folder.ID)
+	req := th.AuthRequest(http.MethodPost, "/api/v1/assets/bulk/folder", strings.NewReader(body), owner.Cookie)
+	resp, err := env.App.Test(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", resp.StatusCode)
+	}
+
+	for _, id := range []string{a1, a2} {
+		req2 := th.AuthRequest(http.MethodGet, "/api/v1/assets/"+id, nil, owner.Cookie)
+		resp2, _ := env.App.Test(req2)
+		var a api.AssetResponse
+		_ = json.NewDecoder(resp2.Body).Decode(&a)
+		if a.FolderID == nil || *a.FolderID != folder.ID {
+			t.Errorf("asset %s: expected folder_id=%s, got %v", id, folder.ID, a.FolderID)
+		}
+		if a.ProjectID == nil || *a.ProjectID != p.ID {
+			t.Errorf("asset %s: expected project_id=%s, got %v", id, p.ID, a.ProjectID)
+		}
+	}
+}
+
+func TestBulkFolder_ClearFolder(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+	p := createProject(t, env, owner.Cookie, "Batch", "#abcdef")
+	folder := createFolder(t, env, owner.Cookie, p.ID, "Inbox", nil)
+
+	a1 := uploadTestAsset(t, env, owner)
+	body := fmt.Sprintf(`{"asset_ids":[%q],"folder_id":%q}`, a1, folder.ID)
+	req := th.AuthRequest(http.MethodPost, "/api/v1/assets/bulk/folder", strings.NewReader(body), owner.Cookie)
+	resp, err := env.App.Test(req)
+	if err != nil {
+		t.Fatalf("assign request: %v", err)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("assign: expected 204, got %d", resp.StatusCode)
+	}
+
+	clearBody := fmt.Sprintf(`{"asset_ids":[%q],"folder_id":null}`, a1)
+	clearReq := th.AuthRequest(http.MethodPost, "/api/v1/assets/bulk/folder", strings.NewReader(clearBody), owner.Cookie)
+	clearResp, err := env.App.Test(clearReq)
+	if err != nil {
+		t.Fatalf("clear request: %v", err)
+	}
+	if clearResp.StatusCode != http.StatusNoContent {
+		t.Fatalf("clear: expected 204, got %d", clearResp.StatusCode)
+	}
+
+	getReq := th.AuthRequest(http.MethodGet, "/api/v1/assets/"+a1, nil, owner.Cookie)
+	getResp, _ := env.App.Test(getReq)
+	var a api.AssetResponse
+	_ = json.NewDecoder(getResp.Body).Decode(&a)
+	if a.FolderID != nil {
+		t.Errorf("expected folder_id cleared, got %v", a.FolderID)
+	}
+	if a.ProjectID == nil || *a.ProjectID != p.ID {
+		t.Errorf("expected project_id=%s retained, got %v", p.ID, a.ProjectID)
+	}
+}
+
+func TestBulkFolder_FolderNotFound(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+	a1 := uploadTestAsset(t, env, owner)
+
+	body := fmt.Sprintf(`{"asset_ids":[%q],"folder_id":"fld_missing"}`, a1)
+	req := th.AuthRequest(http.MethodPost, "/api/v1/assets/bulk/folder", strings.NewReader(body), owner.Cookie)
+	resp, err := env.App.Test(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.StatusCode)
+	}
+}
+
 // ── handleCreateTag ──────────────────────────────────────────────────────────
 
 func TestCreateTag_Success(t *testing.T) {

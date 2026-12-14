@@ -901,6 +901,49 @@ func (s *Server) handleBulkProject(c fiber.Ctx) error {
 	return c.SendStatus(fiber.StatusNoContent)
 }
 
+// handleBulkFolder assigns or clears a folder for multiple assets.
+//
+// @Summary Bulk assign assets to a folder
+// @Description Assigns all listed assets to the given folder. The target project is derived from the folder. Set <code>folder_id</code> to null to clear the folder assignment without changing each asset's project. Assets not found in the workspace are silently skipped.
+// @Tags Assets
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param body body BulkFolderRequest true "Asset IDs and optional folder ID"
+// @Success 204
+// @Failure 401 {object} ErrorResponse "Not authenticated"
+// @Failure 404 {object} ErrorResponse "Folder not found"
+// @Failure 422 {object} ValidationErrorResponse "Validation failed"
+// @Router /api/v1/assets/bulk/folder [post].
+func (s *Server) handleBulkFolder(c fiber.Ctx) error {
+	claims := auth.GetClaims(c)
+
+	body, ok := decodeAndValidate(c, &BulkFolderRequest{})
+	if !ok {
+		return nil
+	}
+
+	var projectID *string
+	if body.FolderID != nil {
+		folder, err := s.folders.Get(c.Context(), claims.WorkspaceID, *body.FolderID)
+		if err != nil {
+			return ErrorStatusResponse(c, err)
+		}
+		projectID = &folder.ProjectID
+	}
+
+	if err := s.assets.BulkMoveFolder(
+		c.Context(),
+		claims.WorkspaceID,
+		body.AssetIDs,
+		body.FolderID,
+		projectID,
+	); err != nil {
+		return ErrorStatusResponse(c, err)
+	}
+	return c.SendStatus(fiber.StatusNoContent)
+}
+
 // handleUpdateAssetFolder moves an asset to a different folder or project.
 //
 // @Summary Move asset to a folder

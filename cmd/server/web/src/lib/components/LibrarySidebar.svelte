@@ -12,6 +12,7 @@
   import WorkspaceSwitcher from '$lib/components/WorkspaceSwitcher.svelte'
   import { BulkAssignAssetToFolder } from '$lib/commands/BulkAssignAssetToFolder'
   import { BulkAssignAssetToProject } from '$lib/commands/BulkAssignAssetToProject'
+  import { findFolderById } from '$lib/utils/folders'
   import { m } from '$lib/paraglide/messages'
   import { authStore } from '$lib/stores/auth.svelte'
   import { assetsStore } from '$lib/stores/assets.svelte'
@@ -164,9 +165,10 @@
     projectId: string
   ) {
     try {
-      const folder =
-        foldersStore.foldersForActiveProject.find((f) => f.id === folderId) ??
-        null
+      const folder = findFolderById(
+        foldersStore.foldersByProject[projectId] ?? [],
+        folderId
+      )
       await undoStore.execute(
         new BulkAssignAssetToFolder(
           assetsStore.assets.filter((asset) => assetIds.includes(asset.id)),

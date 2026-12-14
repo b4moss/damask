@@ -56,7 +56,7 @@ export const foldersStore = {
     folderId: string | null,
     projectId: string
   ) {
-    await Promise.all(assetIds.map((id) => assetApi.updateFolder(id, folderId)))
+    await assetApi.bulkFolder(assetIds, folderId)
     await foldersStore.loadForProject(projectId)
   },
 }
