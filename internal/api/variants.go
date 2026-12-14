@@ -950,6 +950,9 @@ func (s *Server) handleGetVariantThumb(c fiber.Ctx) error {
 	if variant.ThumbnailKey == nil {
 		return c.Status(fiber.StatusAccepted).JSON(fiber.Map{apiStatusKey: "processing"})
 	}
+	if transform.IsNoPreviewThumbnail(*variant.ThumbnailKey, variant.ThumbnailContentType) {
+		return errRes(c, fiber.StatusNotFound, "thumbnail not available")
+	}
 
 	if setCacheHeaders(c, contentETag(variant.ID, *variant.ThumbnailKey), variant.CreatedAt, false) {
 		return nil

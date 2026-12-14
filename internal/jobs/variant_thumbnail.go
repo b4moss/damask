@@ -60,10 +60,13 @@ func (s *JobServer) jobVariantThumbnail(ctx context.Context, job dbgen.Job) erro
 
 	thumbData, thumbExt, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
 	if err != nil {
-		return fmt.Errorf("generate thumbnail: %w", err)
+		if markErr := s.markVariantNoPreview(ctx, p.VariantID); markErr != nil {
+			return fmt.Errorf("mark variant no preview: %w", markErr)
+		}
+		return queue.Permanent(fmt.Errorf("generate thumbnail: %w", err))
 	}
 	if thumbData == nil {
-		return nil // unsupported or skipped
+		return s.markVariantNoPreview(ctx, p.VariantID)
 	}
 
 	thumbKey := fmt.Sprintf("%s/%s/variants/%s/thumb%s", p.WorkspaceID, p.AssetID, p.VariantID, thumbExt)
@@ -85,4 +88,13 @@ func (s *JobServer) jobVariantThumbnail(ctx context.Context, job dbgen.Job) erro
 	}
 
 	return nil
+}
+
+func (s *JobServer) markVariantNoPreview(ctx context.Context, variantID string) error {
+	key := transform.NoPreviewThumbnailKey
+	return s.queries.SetVariantThumbnail(ctx, dbgen.SetVariantThumbnailParams{
+		ThumbnailKey:         &key,
+		ThumbnailContentType: transform.NoPreviewContentType,
+		ID:                   variantID,
+	})
 }

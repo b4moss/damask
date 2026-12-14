@@ -22,6 +22,7 @@ const (
 	MimeImageGIF               = "image/gif"
 	MimeImageJPEG              = "image/jpeg"
 	MimeImagePNG               = "image/png"
+	MimeImagePSD               = "image/vnd.adobe.photoshop"
 	MimeImageSVG               = "image/svg+xml"
 	MimeImageWebP              = "image/webp"
 	MimeVideoMP4               = "video/mp4"
@@ -82,6 +83,21 @@ func isXMLMime(ct string) bool {
 // IsSVGMime reports whether mime is image/svg+xml.
 func IsSVGMime(mimeType string) bool {
 	return mimeType == MimeImageSVG
+}
+
+// IsPhotoshopMime reports whether mime is an Adobe Photoshop image type.
+func IsPhotoshopMime(mimeType string) bool {
+	switch mimeType {
+	case MimeImagePSD, "image/x-photoshop", "image/psd", "application/x-photoshop", "application/photoshop":
+		return true
+	}
+	return false
+}
+
+// NeedsMagickRaster reports whether thumbnails should go through ImageMagick
+// instead of Go's image decoder (SVG, PSD, and similar).
+func NeedsMagickRaster(mimeType string) bool {
+	return IsSVGMime(mimeType) || IsPhotoshopMime(mimeType)
 }
 
 func stripMimeParams(ct string) string {

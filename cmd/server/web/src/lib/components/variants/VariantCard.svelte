@@ -56,6 +56,12 @@
 
   const category = $derived(mimeCategory(assetMimeType))
   const thumbBg = $derived(ASSET_BACKGROUND_COLORS[category] ?? '')
+  const fileExtension = $derived(
+    (
+      variant.storage_key?.match(/(\.[^.]+)$/)?.[1] ??
+      (variant.type ? `.${variant.type.split('_').pop()}` : '')
+    ).toLowerCase()
+  )
 
   let thumbUrl = $state<string | null>(null)
   let thumbContentType = $state('image/jpeg')
@@ -76,7 +82,10 @@
   $effect(() => {
     thumbUrl = variant.thumbnail_url ?? null
     thumbContentType = variant.thumbnail_content_type || 'image/jpeg'
-    noPreview = false
+    noPreview =
+      variant.thumbnail_content_type === 'application/x-damask-no-preview' ||
+      (typeof variant.thumbnail_url === 'string' &&
+        variant.thumbnail_url.includes('__no_preview__'))
     draftTitle = variant.title
     pollCount = 0
     if (pollTimer) clearTimeout(pollTimer)
@@ -232,6 +241,9 @@
       <div class="thumb-placeholder">
         <ImageOff class="h-5 w-5" />
         <span class="thumb-label">{m.variant_no_preview()}</span>
+        {#if fileExtension}
+          <span class="thumb-label">{fileExtension}</span>
+        {/if}
       </div>
     {:else}
       <div class="thumb-placeholder">

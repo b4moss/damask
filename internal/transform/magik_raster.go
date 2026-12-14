@@ -30,8 +30,11 @@ func MagickRasterizePNG(ctx context.Context, src io.Reader, mimeType string) (da
 	}()
 
 	ext := MimeToExt(mimeType)
-	if IsSVGMime(mimeType) {
+	switch {
+	case IsSVGMime(mimeType):
 		ext = ".svg"
+	case IsPhotoshopMime(mimeType):
+		ext = ".psd"
 	}
 
 	tmpPath, cleanup, err := writeToTempFile(ctx, src, ext)

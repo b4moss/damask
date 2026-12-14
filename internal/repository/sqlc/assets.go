@@ -73,7 +73,7 @@ func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]
 	}
 	query := fmt.Sprintf( //nolint:gosec // query is built with validated inputs and parameter placeholders
 		`SELECT a.id, a.workspace_id, a.project_id, a.folder_id, a.derived_from_asset_id, a.original_filename, a.storage_key,
-		        a.mime_type, a.size, a.width, a.height, a.thumbnail_key, a.metadata,
+		        a.mime_type, a.size, a.width, a.height, a.thumbnail_key, a.thumbnail_content_type, a.metadata,
 		        a.current_version_id, a.created_at, a.updated_at
 		 FROM assets a 
 		 %s
@@ -96,7 +96,7 @@ func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]
 		var a repository.Asset
 		if err = rows.Scan(
 			&a.ID, &a.WorkspaceID, &a.ProjectID, &a.FolderID, &a.DerivedFromAssetID, &a.OriginalFilename, &a.StorageKey,
-			&a.MimeType, &a.Size, &a.Width, &a.Height, &a.ThumbnailKey, &a.Metadata,
+			&a.MimeType, &a.Size, &a.Width, &a.Height, &a.ThumbnailKey, &a.ThumbnailContentType, &a.Metadata,
 			&a.CurrentVersionID, &a.CreatedAt, &a.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -467,7 +467,7 @@ func (r *assetRepo) ListByFields(
 
 	query := fmt.Sprintf( //nolint:gosec // query is built with validated inputs and parameter placeholders
 		`SELECT a.id, a.workspace_id, a.project_id, a.folder_id, a.original_filename, a.storage_key,
-		       a.mime_type, a.size, a.width, a.height, a.thumbnail_key, a.metadata,
+		       a.mime_type, a.size, a.width, a.height, a.thumbnail_key, a.thumbnail_content_type, a.metadata,
 		       a.created_at, a.updated_at
 		FROM assets a
 		%s
@@ -489,7 +489,7 @@ func (r *assetRepo) ListByFields(
 		var a dbgen.Asset
 		if err = rows.Scan(
 			&a.ID, &a.WorkspaceID, &a.ProjectID, &a.FolderID, &a.OriginalFilename, &a.StorageKey,
-			&a.MimeType, &a.Size, &a.Width, &a.Height, &a.ThumbnailKey, &a.Metadata,
+			&a.MimeType, &a.Size, &a.Width, &a.Height, &a.ThumbnailKey, &a.ThumbnailContentType, &a.Metadata,
 			&a.CreatedAt, &a.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("ListByFields scan: %w", err)
