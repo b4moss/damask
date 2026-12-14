@@ -186,6 +186,9 @@
   $effect(() => {
     const projectId = asset?.project_id
     if (!projectId) return
+    const loaded = projectId in foldersStore.foldersByProject
+    const stale = foldersStore.staleProjects.has(projectId)
+    if (loaded && !stale) return
     void foldersStore.loadForProject(projectId)
   })
 
@@ -373,7 +376,19 @@
             <AssetProject {asset} {activeProject} />
           {/if}
           {#if authStore.role !== 'viewer' || asset.folder_id || asset.project_id}
-            <AssetFolder {asset} {projectFolders} />
+            <AssetFolder
+              {asset}
+              {projectFolders}
+              onUpdated={(patch) => {
+                if (!asset) return
+                const updated = { ...asset, ...patch }
+                asset = updated
+                if (assetDetail?.id === updated.id) {
+                  assetDetail = { ...assetDetail, ...patch }
+                }
+                onAssetUpdated?.(updated)
+              }}
+            />
           {/if}
           <AssetCustomFields {asset} />
         </div>

@@ -11,9 +11,10 @@
   interface Props {
     asset: Asset
     projectFolders: Folder[]
+    onUpdated?: (patch: { folder_id?: string; project_id?: string }) => void
   }
 
-  let { asset, projectFolders }: Props = $props()
+  let { asset, projectFolders, onUpdated }: Props = $props()
 
   let showFolderPicker = $state(false)
 
@@ -41,6 +42,13 @@
           afterProjectId
         )
       )
+      const patch: { folder_id?: string; project_id?: string } = {
+        folder_id: folderId ?? undefined,
+      }
+      if (folderId != null && afterProjectId != null) {
+        patch.project_id = afterProjectId
+      }
+      onUpdated?.(patch)
       showFolderPicker = false
     } catch {
       /* silently ignore */

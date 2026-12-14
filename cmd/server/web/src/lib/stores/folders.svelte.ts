@@ -27,7 +27,13 @@ export const foldersStore = {
   },
 
   async loadForProject(projectId: string) {
-    staleProjects = new Set([...staleProjects].filter((id) => id !== projectId))
+    // Only rewrite staleProjects when the project is marked stale, so callers
+    // inside $effect do not loop by observing a fresh Set on every load.
+    if (staleProjects.has(projectId)) {
+      staleProjects = new Set(
+        [...staleProjects].filter((id) => id !== projectId)
+      )
+    }
     try {
       const data = await folderApi.list(projectId)
       foldersByProject = { ...foldersByProject, [projectId]: data }
