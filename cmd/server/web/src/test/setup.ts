@@ -20,6 +20,22 @@ if (!globalThis.ResizeObserver) {
   }
 }
 
+if (!globalThis.matchMedia) {
+  globalThis.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+      dispatchEvent() {
+        return false
+      },
+    }) as MediaQueryList
+}
+
 if (!URL.createObjectURL) {
   URL.createObjectURL = vi.fn(() => 'blob:damask-test')
 }
