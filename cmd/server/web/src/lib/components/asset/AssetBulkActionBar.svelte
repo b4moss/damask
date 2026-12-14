@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { assetApi, type Project } from '$lib/api'
+  import { assetApi, type Folder, type Project } from '$lib/api'
   import { goto } from '$app/navigation'
   import { undoStore } from '$lib/stores/undo.svelte'
   import { BulkTagAsset } from '$lib/commands/BulkTagAsset'
   import { BulkAssignAssetToProject } from '$lib/commands/BulkAssignAssetToProject'
+  import { BulkAssignAssetToFolder } from '$lib/commands/BulkAssignAssetToFolder'
   import {
+    Folder as FolderIcon,
     Layers,
     Settings2,
     SquareArrowRightExit,
@@ -21,15 +23,25 @@
   import { stackStore, assetToStack } from '$lib/stores/stack.svelte'
   import { assetsStore } from '$lib/stores/assets.svelte'
   import { toastStore } from '$lib/stores/toast.svelte'
+  import { findFolderById, flattenFolders } from '$lib/utils/folders'
 
   interface Props {
     selectedIds: Set<string>
     projects: Project[]
+    folders: Folder[]
+    activeProjectId: string | null
     ondone: () => void
     onclear: () => void
   }
 
-  let { selectedIds, projects, ondone, onclear }: Props = $props()
+  let {
+    selectedIds,
+    projects,
+    folders,
+    activeProjectId,
+    ondone,
+    onclear,
+  }: Props = $props()
 
   function promoteToStack() {
     const resolved = [...selectedIds].map((id) =>
@@ -49,10 +61,15 @@
 
   let tagInput = $state('')
   let busy = $state(false)
-  let activePanel = $state<'tags' | 'projects' | null>(null)
+  let activePanel = $state<'tags' | 'projects' | 'folders' | null>(null)
   let showDeleteConfirm = $state(false)
   let showBulkMetadata = $state(false)
   let showApplyWorkflow = $state(false)
+
+  const flatFolders = $derived(flattenFolders(folders))
+  const canAssignFolder = $derived(
+    authStore.role !== 'viewer' && !!activeProjectId
+  )
 
   async function bulkTag() {
     const name = tagInput.trim().toLowerCase()
@@ -86,6 +103,30 @@
           beforeProjectIds,
           projectId ?? '',
           afterProject?.name ?? null
+        )
+      )
+      ondone()
+    } finally {
+      activePanel = null
+      busy = false
+    }
+  }
+
+  async function bulkFolder(folderId: string | null) {
+    if (selectedIds.size === 0 || !activeProjectId) return
+    busy = true
+    try {
+      const assets = [...selectedIds]
+        .map((id) => assetsStore.assets.find((a) => a.id === id))
+        .filter((a): a is NonNullable<typeof a> => a != null)
+      if (assets.length === 0) return
+      const afterFolder = findFolderById(folders, folderId)
+      await undoStore.execute(
+        new BulkAssignAssetToFolder(
+          assets,
+          folderId,
+          afterFolder?.name ?? null,
+          activeProjectId
         )
       )
       ondone()
@@ -252,6 +293,48 @@
           </div>
         {/if}
       </div>
+
+      <!-- Assign folder (editor+, requires active project) -->
+      {#if authStore.role !== 'viewer'}
+        <div class="relative">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy || !canAssignFolder}
+            title={!activeProjectId ? m.select_a_project() : undefined}
+            onclick={() => {
+              if (!canAssignFolder) return
+              activePanel = activePanel === 'folders' ? null : 'folders'
+            }}
+          >
+            {#snippet icon()}<FolderIcon class="h-4 w-4" />{/snippet}
+            {m.folder()}
+          </Button>
+          {#if activePanel === 'folders'}
+            <div
+              class="absolute bottom-full mb-2 max-h-60 min-w-[160px] overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            >
+              <button
+                class="text-md flex w-full items-center gap-2 px-3 py-1.5 text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800"
+                onclick={() => bulkFolder(null)}
+              >
+                <span class="h-2.5 w-2.5 rounded-full border border-gray-300"
+                ></span>
+                {m.none()}
+              </button>
+              {#each flatFolders as { folder }}
+                <button
+                  class="text-md flex w-full items-center gap-2 px-3 py-1.5 text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-800"
+                  onclick={() => bulkFolder(folder.id)}
+                >
+                  <FolderIcon class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                  <span class="truncate">{folder.name}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       <div class="h-5 w-px bg-gray-200 dark:bg-gray-700"></div>
 
