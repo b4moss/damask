@@ -715,6 +715,7 @@
   "processing_thumbnail": "Génération de la miniature…",
   "project": "Projet",
   "folder": "Dossier",
+  "select_a_project": "Sélectionnez d'abord un projet",
   "project_create_failed": "Impossible de créer le projet",
   "project_details": "Détails du projet",
   "project_fields": "Champs de projet",

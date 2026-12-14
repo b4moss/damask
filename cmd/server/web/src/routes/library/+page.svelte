@@ -569,6 +569,8 @@
 <AssetBulkActionBar
   selectedIds={selectionStore.selectedIds}
   projects={projectsStore.projects}
+  folders={foldersStore.foldersForActiveProject}
+  activeProjectId={navigationStore.activeProjectId}
   ondone={handleBulkDone}
   onclear={() => selectionStore.clear()}
 />

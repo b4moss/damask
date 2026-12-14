@@ -304,6 +304,7 @@
   "system": "System",
   "project": "Project",
   "folder": "Folder",
+  "select_a_project": "Select a project first",
   "never": "Never",
   "disabled": "disabled'",
   "error": "error",

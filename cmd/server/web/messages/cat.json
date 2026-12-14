@@ -715,6 +715,7 @@
   "processing_thumbnail": "Processant miniatura…",
   "project": "Projecte",
   "folder": "Carpeta",
+  "select_a_project": "Seleccioneu primer un projecte",
   "project_create_failed": "No s'ha pogut crear el projecte",
   "project_details": "Detalls del projecte",
   "project_fields": "Camps de projecte",
