@@ -194,26 +194,31 @@
         />
       {:else}
         <!-- Centered icon (also used for No preview) -->
-        <div class="flex h-full flex-col items-center justify-center gap-1">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-lg bg-white/25"
-          >
-            {#if category === 'video' || category === 'audio'}
-              <Play class="h-7 w-7 text-white" />
-            {:else}
-              <File class="h-7 w-7 text-white" />
-            {/if}
-          </div>
+        <div
+          class="flex h-full flex-col items-center justify-center gap-0.5 px-1 text-center"
+        >
           {#if noPreview}
-            <span class="text-xs font-medium text-white/90"
+            <File class="h-6 w-6 text-white/90" />
+            <span
+              class="max-w-full truncate text-[10px] leading-tight font-medium text-white/90"
               >{m.variant_no_preview()}</span
             >
             {#if fileExtension}
               <span
-                class="text-[11px] font-semibold tracking-wide text-white/80"
+                class="text-[10px] leading-tight font-semibold tracking-wide text-white/80 uppercase"
                 >{fileExtension}</span
               >
             {/if}
+          {:else}
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-lg bg-white/25"
+            >
+              {#if category === 'video' || category === 'audio'}
+                <Play class="h-7 w-7 text-white" />
+              {:else}
+                <File class="h-7 w-7 text-white" />
+              {/if}
+            </div>
           {/if}
         </div>
       {/if}
