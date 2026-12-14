@@ -1283,5 +1283,6 @@
   "project_guidelines_saved": "Directives enregistrées",
   "project_guidelines_save_failed": "Impossible d'enregistrer les directives",
   "image_with_prompt_use_guidelines": "Appliquer les directives de {name}",
-  "image_with_prompt_use_guidelines_hint": "Ajoute la description et les directives du projet avant votre prompt."
+  "image_with_prompt_use_guidelines_hint": "Ajoute la description et les directives du projet avant votre prompt.",
+  "select_asset": "Sélectionner l'asset"
 }
