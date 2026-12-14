@@ -297,7 +297,8 @@ describe('AssetGrid infinite scroll', () => {
         makeAsset(2, { mime_type: 'video/mp4' }),
         // No audio / document — last CATEGORY_ORDER entry is empty.
       ],
-      next_cursor: 'cursor-page-2',
+      // No further pages: this test only checks sentinel placement.
+      next_cursor: undefined,
     })
 
     const { container } = render(AssetGrid, {
