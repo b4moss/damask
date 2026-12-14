@@ -1283,5 +1283,6 @@
   "project_guidelines_saved": "Directrius desades",
   "project_guidelines_save_failed": "No s'han pogut desar les directrius",
   "image_with_prompt_use_guidelines": "Aplica les directrius de {name}",
-  "image_with_prompt_use_guidelines_hint": "Afegeix la descripció i les directrius del projecte abans del teu prompt."
+  "image_with_prompt_use_guidelines_hint": "Afegeix la descripció i les directrius del projecte abans del teu prompt.",
+  "select_asset": "Seleccionar actiu"
 }

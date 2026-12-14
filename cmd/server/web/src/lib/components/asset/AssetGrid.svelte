@@ -1,6 +1,7 @@
 <script lang="ts">
   import { assetApi, formatBytes, mimeCategory, type Asset } from '$lib/api'
   import { assetsStore } from '$lib/stores/assets.svelte'
+  import { authStore } from '$lib/stores/auth.svelte'
   import { selectionStore } from '$lib/stores/selection.svelte'
   import { uploadsStore } from '$lib/stores/uploads.svelte'
   import AssetCard from '$lib/components/asset/AssetCard.svelte'
@@ -72,6 +73,8 @@
 
   let zoom = $derived(statusBarStore.zoom)
   let maxZoom = $derived(statusBarStore.maxZoom)
+  const canSelect = $derived(authStore.role !== 'viewer')
+  const selectionActive = $derived(selectionStore.selectedIds.size > 0)
   const sourceAsset = $derived.by(() => {
     const meta = assetsStore.similarity
     if (!meta) return null
@@ -217,7 +220,23 @@
               : []}
             requiresFields={uploadsStore.recentlyUploadedIds.has(asset.id)}
             isSelected={selectionStore.selectedIds.has(asset.id)}
+            {selectionActive}
+            showCheckbox={canSelect}
             onclick={(e) => onCardClick(asset, globalIndex, e)}
+            onToggleSelect={(e) => {
+              if (!canSelect) return
+              if (e.shiftKey) {
+                selectionStore.handleCardClick(
+                  asset,
+                  globalIndex,
+                  assetsStore.assets,
+                  e,
+                  true
+                )
+                return
+              }
+              selectionStore.toggle(asset, globalIndex)
+            }}
             onLongPress={() => {
               selectionStore.toggle(asset, globalIndex)
             }}

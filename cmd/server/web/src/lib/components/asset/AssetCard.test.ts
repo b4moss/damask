@@ -1,6 +1,6 @@
+import type { Asset } from '$lib/api'
 import { fireEvent, render, screen } from '@testing-library/svelte'
 import { describe, expect, it, vi } from 'vitest'
-import type { Asset } from '$lib/api'
 import AssetCard from './AssetCard.svelte'
 
 function makeAsset(overrides: Partial<Asset> = {}): Asset {
