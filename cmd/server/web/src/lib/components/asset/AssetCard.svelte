@@ -269,8 +269,8 @@
         checked={isSelected}
         aria-label={m.select_asset()}
         onclick={(e) => {
+          // Keep native checked in sync with selection; only block card open.
           e.stopPropagation()
-          e.preventDefault()
           onToggleSelect(e)
         }}
         onmousedown={(e) => e.stopPropagation()}
