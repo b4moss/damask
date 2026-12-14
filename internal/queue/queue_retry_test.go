@@ -109,6 +109,47 @@ func TestRetry_ExhaustedAttemptsFailTerminally(t *testing.T) {
 	}
 }
 
+// TestRetry_ClaimableAfterBackoffThenFailsAtMax asserts that settleFailure
+// stores run_after in a format SQLite's datetime() can parse. Without that,
+// ClaimNextJob's datetime(run_after) <= datetime('now') never matches and
+// the job stays pending forever — never retried, never failed.
+func TestRetry_ClaimableAfterBackoffThenFailsAtMax(t *testing.T) {
+	q, db := newRetryQueue(t)
+	q.Register("always_fail", func(context.Context, dbgen.Job) error {
+		return errors.New("always fails")
+	})
+	id := enqueueID(t, q, "always_fail")
+
+	maxAtt := MaxAttemptsFor("always_fail")
+	for attempt := int64(1); attempt <= maxAtt; attempt++ {
+		q.processNext(context.Background())
+
+		job := getJob(t, q, id)
+		if attempt < maxAtt {
+			if job.Status != "pending" {
+				t.Fatalf("after attempt %d: status = %q, want pending", attempt, job.Status)
+			}
+			var parsed sql.NullString
+			if err := db.QueryRow(`SELECT datetime(run_after) FROM jobs WHERE id = ?`, id).Scan(&parsed); err != nil {
+				t.Fatalf("after attempt %d: datetime(run_after): %v", attempt, err)
+			}
+			if !parsed.Valid {
+				t.Fatalf("after attempt %d: datetime(run_after) is NULL — stored format is not SQLite-parseable", attempt)
+			}
+			if _, err := db.Exec(`UPDATE jobs SET run_after = datetime(run_after, '-1 hour') WHERE id = ?`, id); err != nil {
+				t.Fatalf("after attempt %d: rewind run_after: %v", attempt, err)
+			}
+			continue
+		}
+		if job.Status != "failed" {
+			t.Fatalf("after attempt %d: status = %q, want failed", attempt, job.Status)
+		}
+		if job.Attempts != maxAtt {
+			t.Fatalf("attempts = %d, want %d", job.Attempts, maxAtt)
+		}
+	}
+}
+
 func TestRetry_PermanentErrorFailsOnFirstAttempt(t *testing.T) {
 	q, _ := newRetryQueue(t)
 	q.Register("invalid", func(context.Context, dbgen.Job) error {
@@ -418,6 +459,54 @@ func TestSweep_ExhaustedAttemptsFailTerminally(t *testing.T) {
 	}
 }
 
+func TestStart_ExhaustedAttemptsFailTerminally(t *testing.T) {
+	q, db := newRetryQueue(t)
+
+	overBudgetID := enqueueID(t, q, "some_default_type")
+	underBudgetID := enqueueID(t, q, "some_default_type")
+	// Jobs left mid-processing after a crash; one already spent its attempt
+	// budget (e.g. OOM-kill on every run). No age backdate — startup recovery
+	// has no age gate.
+	if _, err := db.Exec(
+		`UPDATE jobs SET status = 'processing', attempts = ? WHERE id = ?`,
+		defaultMaxAttempts, overBudgetID,
+	); err != nil {
+		t.Fatalf("mark over budget: %v", err)
+	}
+	if _, err := db.Exec(
+		`UPDATE jobs SET status = 'processing', attempts = 1 WHERE id = ?`,
+		underBudgetID,
+	); err != nil {
+		t.Fatalf("mark under budget: %v", err)
+	}
+
+	// Drain Enqueue wakeups so Start's workers don't race the assertion.
+	for drained := false; !drained; {
+		select {
+		case <-q.notify:
+		default:
+			drained = true
+		}
+	}
+	q.Start(context.Background())
+	t.Cleanup(q.Stop)
+
+	over := getJob(t, q, overBudgetID)
+	if over.Status != "failed" {
+		t.Fatalf("over-budget job status = %q, want failed", over.Status)
+	}
+	if over.Error == nil || *over.Error == "" {
+		t.Fatalf("over-budget job error = %v, want non-empty", over.Error)
+	}
+	under := getJob(t, q, underBudgetID)
+	if under.Status != "pending" {
+		t.Fatalf("under-budget job status = %q, want pending", under.Status)
+	}
+	if under.Attempts != 1 {
+		t.Fatalf("under-budget job attempts = %d, want 1", under.Attempts)
+	}
+}
+
 func TestSettle_StaleWorkerCannotClobberReclaimedJob(t *testing.T) {
 	// A worker that outlives its timeout holds job.Attempts=N; once the sweep
 	// requeues the job and another worker re-claims it (attempts=N+1), the
@@ -453,7 +542,7 @@ func TestSettle_StaleWorkerCannotClobberReclaimedJob(t *testing.T) {
 	}
 	// Stale retry-requeue is a no-op.
 	errMsg := "late failure"
-	runAfter := time.Now().UTC().Add(time.Minute)
+	runAfter := time.Now().UTC().Add(time.Minute).Format(sqliteTimeLayout)
 	n, err = q.queries.FailJobRetry(ctx, dbgen.FailJobRetryParams{
 		Error: &errMsg, RunAfter: &runAfter, ID: id, Attempts: stale.Attempts,
 	})
