@@ -15,6 +15,7 @@ import (
 	dbgen "damask/server/internal/db/gen"
 	"damask/server/internal/service"
 	"damask/server/internal/telemetry"
+	"damask/server/internal/transform"
 
 	"github.com/gofiber/fiber/v3"
 	"go.opentelemetry.io/otel/attribute"
@@ -128,25 +129,30 @@ func assetToResponseWithCount(
 	if tags == nil {
 		tags = []string{}
 	}
+	var thumbCT *string
+	if a.ThumbnailContentType != "" {
+		thumbCT = &a.ThumbnailContentType
+	}
 	return AssetResponse{
-		ID:                 a.ID,
-		WorkspaceID:        a.WorkspaceID,
-		ProjectID:          a.ProjectID,
-		FolderID:           a.FolderID,
-		DerivedFromAssetID: a.DerivedFromAssetID,
-		OriginalFilename:   a.OriginalFilename,
-		MimeType:           a.MimeType,
-		Size:               a.Size,
-		Width:              a.Width,
-		Height:             a.Height,
-		ThumbnailKey:       a.ThumbnailKey,
-		Metadata:           a.Metadata,
-		Tags:               tags,
-		VersionCount:       versionCount,
-		VariantCount:       variantCount,
-		VariantsRebuilding: variantsRebuilding,
-		CreatedAt:          a.CreatedAt,
-		UpdatedAt:          a.UpdatedAt,
+		ID:                   a.ID,
+		WorkspaceID:          a.WorkspaceID,
+		ProjectID:            a.ProjectID,
+		FolderID:             a.FolderID,
+		DerivedFromAssetID:   a.DerivedFromAssetID,
+		OriginalFilename:     a.OriginalFilename,
+		MimeType:             a.MimeType,
+		Size:                 a.Size,
+		Width:                a.Width,
+		Height:               a.Height,
+		ThumbnailKey:         a.ThumbnailKey,
+		ThumbnailContentType: thumbCT,
+		Metadata:             a.Metadata,
+		Tags:                 tags,
+		VersionCount:         versionCount,
+		VariantCount:         variantCount,
+		VariantsRebuilding:   variantsRebuilding,
+		CreatedAt:            a.CreatedAt,
+		UpdatedAt:            a.UpdatedAt,
 	}
 }
 
@@ -162,22 +168,23 @@ func assetToDetailResponse(
 // with response builders that have not yet been migrated to the service layer.
 func dtoToDBAsset(d *service.AssetDTO) dbgen.Asset {
 	return dbgen.Asset{
-		ID:                 d.ID,
-		WorkspaceID:        d.WorkspaceID,
-		ProjectID:          d.ProjectID,
-		FolderID:           d.FolderID,
-		DerivedFromAssetID: d.DerivedFromAssetID,
-		OriginalFilename:   d.OriginalFilename,
-		StorageKey:         d.StorageKey,
-		MimeType:           d.MimeType,
-		Size:               d.Size,
-		Width:              d.Width,
-		Height:             d.Height,
-		ThumbnailKey:       d.ThumbnailKey,
-		Metadata:           d.Metadata,
-		CurrentVersionID:   d.CurrentVersionID,
-		CreatedAt:          d.CreatedAt,
-		UpdatedAt:          d.UpdatedAt,
+		ID:                   d.ID,
+		WorkspaceID:          d.WorkspaceID,
+		ProjectID:            d.ProjectID,
+		FolderID:             d.FolderID,
+		DerivedFromAssetID:   d.DerivedFromAssetID,
+		OriginalFilename:     d.OriginalFilename,
+		StorageKey:           d.StorageKey,
+		MimeType:             d.MimeType,
+		Size:                 d.Size,
+		Width:                d.Width,
+		Height:               d.Height,
+		ThumbnailKey:         d.ThumbnailKey,
+		ThumbnailContentType: d.ThumbnailContentType,
+		Metadata:             d.Metadata,
+		CurrentVersionID:     d.CurrentVersionID,
+		CreatedAt:            d.CreatedAt,
+		UpdatedAt:            d.UpdatedAt,
 	}
 }
 
@@ -764,6 +771,9 @@ func (s *Server) handleGetAssetThumb(c fiber.Ctx) error {
 
 	if dto.ThumbnailKey == nil {
 		return errRes(c, fiber.StatusNotFound, "thumbnail not ready")
+	}
+	if transform.IsNoPreviewThumbnail(*dto.ThumbnailKey, dto.ThumbnailContentType) {
+		return errRes(c, fiber.StatusNotFound, "thumbnail not available")
 	}
 
 	thumbETag := dto.ID + "_" + strconv.FormatInt(dto.UpdatedAt.Unix(), 10)

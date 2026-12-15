@@ -36,12 +36,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /tmp/lo.tar.gz /tmp/LibreOffice_* \
     && apt-get purge -y wget && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
-# remove some policies from imagemagick config
+# ImageMagick: allow Ghostscript-backed formats for PDF, and set hard resource
+# limits so large PSD/SVG rasterization cannot exhaust memory (see #9).
+# Width/height path policies stay; convert invocations also pass -limit flags.
 RUN sed -i \
     -e '/disable ghostscript format types/,+6d' \
-    -e '/name="width"/d' \
-    -e '/name="height"/d' \
-    -e '/domain="path"/d' \
+    -e 's/name="memory" value="[^"]*"/name="memory" value="256MiB"/' \
+    -e 's/name="map" value="[^"]*"/name="map" value="512MiB"/' \
+    -e 's/name="disk" value="[^"]*"/name="disk" value="1GiB"/' \
+    -e 's/name="area" value="[^"]*"/name="area" value="128MP"/' \
     /etc/ImageMagick-7/policy.xml
 
 # /data holds the database, uploaded files, and optionally a .env file.

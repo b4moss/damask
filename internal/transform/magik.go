@@ -37,13 +37,14 @@ func MagikFirstThumbnail(ctx context.Context, src io.Reader, mimeType string) (d
 	output := tmpPath + "_thumb" + ".jpg"
 	var buf bytes.Buffer
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, //nolint:gosec // validated args
-		"convert",
+	args := append([]string{}, MagickResourceLimitArgs()...)
+	args = append(args,
 		"-units", "pixelsperinch",
 		"-density", "72",
 		tmpPath+"[0]",
 		output,
 	)
+	cmd := exec.CommandContext(ctx, "convert", args...) //nolint:gosec // validated args
 
 	cmd.Stdout = &buf
 	cmd.Stderr = &stderr
@@ -98,13 +99,14 @@ func (t *transformer) PDFSlideshowThumbnail(
 
 	// convert -density 72 -format jpeg input.pdf[0-5] outdir/page-%d.jpg
 	var stderr bytes.Buffer
-	cmd := exec.CommandContext(ctx, //nolint:gosec // validated args
-		"convert",
+	args := append([]string{}, MagickResourceLimitArgs()...)
+	args = append(args,
 		"-density", "72",
 		"-format", FormatJPEG,
 		tmpPDF+"[0-5]",
 		filepath.Join(dir, "page-%d.jpg"),
 	)
+	cmd := exec.CommandContext(ctx, "convert", args...) //nolint:gosec // validated args
 	cmd.Stderr = &stderr
 	span.SetAttributes(attribute.String("transform.command", cmd.String()))
 

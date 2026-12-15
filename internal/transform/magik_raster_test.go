@@ -3,6 +3,7 @@ package transform
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -23,6 +24,29 @@ func TestMagickRasterizePNG_SVG(t *testing.T) {
 	}
 	if len(data) < 8 || string(data[:8]) != "\x89PNG\r\n\x1a\n" {
 		t.Fatalf("expected PNG magic, got %q…", data[:min(16, len(data))])
+	}
+}
+
+func TestMagickRasterizePNG_PSD(t *testing.T) {
+	if _, err := exec.LookPath("convert"); err != nil {
+		t.Skip("ImageMagick convert not available")
+	}
+	// Build a tiny PSD via ImageMagick so the Magick→PNG path is exercised.
+	psdPath := t.TempDir() + "/sample.psd"
+	cmd := exec.Command("convert", "-size", "32x24", "xc:#336699", psdPath)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("could not create sample PSD: %v (%s)", err, out)
+	}
+	psd, err := os.ReadFile(psdPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := MagickRasterizePNG(context.Background(), bytes.NewReader(psd), MimeImagePSD)
+	if err != nil {
+		t.Fatalf("MagickRasterizePNG PSD: %v", err)
+	}
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatal("expected PNG output for PSD")
 	}
 }
 

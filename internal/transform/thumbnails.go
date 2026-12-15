@@ -63,7 +63,7 @@ func (t *thumbnailer) GenerateThumbnailData(
 		}
 		return t.ThumbnailFromVideo(ctx, rc, mimeType)
 
-	case IsSVGMime(mimeType):
+	case NeedsMagickRaster(mimeType):
 		return t.ThumbnailFromMagickRaster(ctx, rc, mimeType)
 
 	case IsImageMime(mimeType):

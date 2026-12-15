@@ -52,7 +52,14 @@
   )
   const showRequiredNudge = $derived(requiresFields && hasRequiredFields)
   const category = $derived(mimeCategory(asset.mime_type))
-  const isProcessing = $derived(!asset.thumbnail_key)
+  const noPreview = $derived(
+    asset.thumbnail_key === '__no_preview__' ||
+      asset.thumbnail_content_type === 'application/x-damask-no-preview'
+  )
+  const isProcessing = $derived(!asset.thumbnail_key && !noPreview)
+  const fileExtension = $derived(
+    (asset.original_filename?.match(/(\.[^.]+)$/)?.[1] ?? '').toLowerCase()
+  )
   const original_basename = $derived(
     asset.original_filename?.replace(/\.\w{3}$/, '') || asset.original_filename
   )
@@ -173,7 +180,7 @@
         </div>
       {/if}
 
-      {#if (category === 'image' || category === 'video' || category === 'audio' || category === 'document') && !isProcessing}
+      {#if (category === 'image' || category === 'video' || category === 'audio' || category === 'document') && !isProcessing && !noPreview}
         <AssetThumbnail
           src={assetApi.thumbUrl(asset.id)}
           contentType={asset.thumbnail_content_type
@@ -186,17 +193,33 @@
           assetId={asset.id}
         />
       {:else}
-        <!-- Centered icon -->
-        <div class="flex h-full items-center justify-center">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-lg bg-white/25"
-          >
-            {#if category === 'video' || category === 'audio'}
-              <Play class="h-7 w-7 text-white" />
-            {:else}
-              <File class="h-7 w-7 text-white" />
+        <!-- Centered icon (also used for No preview) -->
+        <div
+          class="flex h-full flex-col items-center justify-center gap-0.5 px-1 text-center"
+        >
+          {#if noPreview}
+            <File class="h-6 w-6 text-white/90" />
+            <span
+              class="max-w-full truncate text-[10px] leading-tight font-medium text-white/90"
+              >{m.variant_no_preview()}</span
+            >
+            {#if fileExtension}
+              <span
+                class="text-[10px] leading-tight font-semibold tracking-wide text-white/80 uppercase"
+                >{fileExtension}</span
+              >
             {/if}
-          </div>
+          {:else}
+            <div
+              class="flex h-12 w-12 items-center justify-center rounded-lg bg-white/25"
+            >
+              {#if category === 'video' || category === 'audio'}
+                <Play class="h-7 w-7 text-white" />
+              {:else}
+                <File class="h-7 w-7 text-white" />
+              {/if}
+            </div>
+          {/if}
         </div>
       {/if}
 
