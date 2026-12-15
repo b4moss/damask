@@ -219,3 +219,116 @@ func TestListAssets_IncludesTotalMatchingCount(t *testing.T) {
 		t.Fatalf("expected total=3 matching assets, got %v", result.Total)
 	}
 }
+
+func TestBulkFields_MatchAll_AppliesToEveryMatchingAsset(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+	def := createFieldDef(t, env, owner.Cookie, "asset", "Campaign", "campaign", "text", nil)
+
+	matchA := uploadNamedAsset(t, env, owner, "fields_match_a.jpg")
+	matchB := uploadNamedAsset(t, env, owner, "fields_match_b.jpg")
+	other := uploadNamedAsset(t, env, owner, "fields_other.jpg")
+
+	body := fmt.Sprintf(
+		`{"match":{"q":"fields_match"},"values":[{"field_id":%q,"value":"Nike"}]}`,
+		def.ID,
+	)
+	req := th.AuthRequest(http.MethodPatch, "/api/v1/assets/bulk/fields", strings.NewReader(body), owner.Cookie)
+	resp, err := env.App.Test(req, fiber.TestConfig{Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+	var result api.BulkPatchAssetFieldsResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if result.Updated != 2 {
+		t.Fatalf("expected updated=2, got %d", result.Updated)
+	}
+
+	for _, id := range []string{matchA, matchB} {
+		getResp, _ := env.App.Test(th.AuthRequest(http.MethodGet, "/api/v1/assets/"+id+"/fields", nil, owner.Cookie))
+		var fields api.GetAssetFieldsResponse
+		_ = json.NewDecoder(getResp.Body).Decode(&fields)
+		if len(fields.Fields) != 1 || fields.Fields[0].Value != "Nike" {
+			t.Errorf("asset %s: expected Campaign=Nike, got %#v", id, fields.Fields)
+		}
+	}
+	otherResp, _ := env.App.Test(th.AuthRequest(http.MethodGet, "/api/v1/assets/"+other+"/fields", nil, owner.Cookie))
+	var otherFields api.GetAssetFieldsResponse
+	_ = json.NewDecoder(otherResp.Body).Decode(&otherFields)
+	if len(otherFields.Fields) != 0 {
+		t.Errorf("non-matching asset should stay unset, got %#v", otherFields.Fields)
+	}
+}
+
+func TestBulkWorkflow_MatchAll_TriggersEveryMatchingAsset(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+
+	uploadNamedAsset(t, env, owner, "wf_match_a.jpg")
+	uploadNamedAsset(t, env, owner, "wf_match_b.jpg")
+	uploadNamedAsset(t, env, owner, "wf_other.jpg")
+
+	createBody := `{"name":"Match All Manual","description":"","graph":"{\"nodes\":[{\"id\":\"n1\",\"type\":\"trigger.manual\",\"config\":{},\"position\":{\"x\":0,\"y\":0}}],\"edges\":[]}"}`
+	createReq := th.AuthRequest(http.MethodPost, "/api/v1/workflows", strings.NewReader(createBody), owner.Cookie)
+	createResp, err := env.App.Test(createReq)
+	if err != nil {
+		t.Fatalf("create workflow: %v", err)
+	}
+	if createResp.StatusCode != http.StatusCreated {
+		t.Fatalf("create workflow: expected 201, got %d", createResp.StatusCode)
+	}
+	var wf api.WorkflowResponse
+	if err := json.NewDecoder(createResp.Body).Decode(&wf); err != nil {
+		t.Fatalf("decode workflow: %v", err)
+	}
+
+	body := `{"match":{"q":"wf_match"}}`
+	req := th.AuthRequest(http.MethodPost, "/api/v1/workflows/"+wf.ID+"/runs/bulk", strings.NewReader(body), owner.Cookie)
+	resp, err := env.App.Test(req, fiber.TestConfig{Timeout: 5 * time.Second})
+	if err != nil {
+		t.Fatalf("bulk run: %v", err)
+	}
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("expected 202, got %d", resp.StatusCode)
+	}
+	var result api.BulkManualRunResponse
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		t.Fatalf("decode bulk run: %v", err)
+	}
+	if result.Count != 2 {
+		t.Fatalf("expected 2 runs for matching assets, got count=%d run_ids=%v", result.Count, result.RunIDs)
+	}
+}
+
+func TestBulkTag_MatchAll_DoesNotTouchOtherWorkspace(t *testing.T) {
+	env, ownerA := th.SetupWithOwner(t)
+	ownerB := th.Register(t, env, "Owner B", "owner-b@test.com", "password123")
+
+	matchA := uploadNamedAsset(t, env, ownerA, "iso_match_a.jpg")
+	matchB := uploadNamedAsset(t, env, ownerA, "iso_match_b.jpg")
+	otherWS := uploadNamedAsset(t, env, ownerB, "iso_match_c.jpg")
+
+	body := `{"match":{"q":"iso_match"},"tag_name":"isolated"}`
+	req := th.AuthRequest(http.MethodPost, "/api/v1/assets/bulk/tag", strings.NewReader(body), ownerA.Cookie)
+	resp, err := env.App.Test(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", resp.StatusCode)
+	}
+
+	for _, id := range []string{matchA, matchB} {
+		names := assetTagNames(t, env, ownerA.Cookie, id)
+		if len(names) != 1 || names[0] != "isolated" {
+			t.Errorf("workspace A asset %s: expected tag isolated, got %v", id, names)
+		}
+	}
+	otherNames := assetTagNames(t, env, ownerB.Cookie, otherWS)
+	if len(otherNames) != 0 {
+		t.Errorf("workspace B asset must stay untagged, got %v", otherNames)
+	}
+}
