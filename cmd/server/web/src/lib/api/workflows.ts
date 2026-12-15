@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import { bulkAssetTargetBody, type BulkAssetTarget } from './match'
 import type { definitions } from './types.gen'
 
 export type Workflow = definitions['api.WorkflowResponse']
@@ -124,10 +125,10 @@ export const workflowsApi = {
     apiFetch<WorkflowTriggerResponse>(`/api/v1/workflows/${id}/runs`, {
       method: 'POST',
     }),
-  triggerBulk: (id: string, assetIds: string[]) =>
+  triggerBulk: (id: string, target: BulkAssetTarget) =>
     apiFetch<BulkManualRunResponse>(`/api/v1/workflows/${id}/runs/bulk`, {
       method: 'POST',
-      body: JSON.stringify({ asset_ids: assetIds }),
+      body: JSON.stringify(bulkAssetTargetBody(target)),
     }),
   listAllRuns: (cursor?: string) =>
     apiFetch<WorkflowListRunsResponse>(

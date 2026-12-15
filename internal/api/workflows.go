@@ -30,7 +30,8 @@ type toggleWorkflowRequest struct {
 }
 
 type bulkManualRunRequest struct {
-	AssetIDs []string `json:"asset_ids"`
+	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
 }
 
 // -- Response types
@@ -350,7 +351,7 @@ func (s *Server) handleManualWorkflowRun(c fiber.Ctx) error {
 }
 
 // @Summary Bulk trigger manual workflow runs
-// @Param body body bulkManualRunRequest true "Asset IDs to trigger"
+// @Param body body bulkManualRunRequest true "Asset IDs or match filter to trigger"
 // @Success 202 {object} BulkManualRunResponse
 // @Router /api/v1/workflows/{id}/runs/bulk [post].
 func (s *Server) handleBulkManualWorkflowRun(c fiber.Ctx) error {
@@ -359,16 +360,46 @@ func (s *Server) handleBulkManualWorkflowRun(c fiber.Ctx) error {
 	if err := c.Bind().JSON(&req); err != nil {
 		return errRes(c, fiber.StatusBadRequest, "invalid request body")
 	}
-	runIDs, err := s.workflows.TriggerManualBulk(c.Context(), claims.WorkspaceID, c.Params("id"), req.AssetIDs)
-	if err != nil && len(runIDs) == 0 {
-		return ErrorStatusResponse(c, err)
+	if problems := validateBulkAssetTarget(req.AssetIDs, req.Match); len(problems) > 0 {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(ValidationErrorResponse{
+			Error:  "validation failed",
+			Fields: problems,
+		})
+	}
+	assetIDs, resolveErr := s.resolveBulkAssetIDs(c, claims.WorkspaceID, req.AssetIDs, req.Match)
+	if resolveErr != nil {
+		return resolveErr
+	}
+
+	const batchSize = 500
+	runIDs := make([]string, 0, len(assetIDs))
+	var firstErr error
+	for start := 0; start < len(assetIDs); start += batchSize {
+		end := start + batchSize
+		if end > len(assetIDs) {
+			end = len(assetIDs)
+		}
+		batchIDs, err := s.workflows.TriggerManualBulk(
+			c.Context(),
+			claims.WorkspaceID,
+			c.Params("id"),
+			assetIDs[start:end],
+		)
+		runIDs = append(runIDs, batchIDs...)
+		if err != nil {
+			firstErr = err
+			if len(batchIDs) == 0 && start == 0 {
+				return ErrorStatusResponse(c, err)
+			}
+			break
+		}
 	}
 	resp := BulkManualRunResponse{
 		RunIDs: runIDs,
 		Count:  len(runIDs),
 	}
-	if err != nil {
-		resp.Error = err.Error()
+	if firstErr != nil {
+		resp.Error = firstErr.Error()
 	}
 	return c.Status(fiber.StatusAccepted).JSON(resp)
 }

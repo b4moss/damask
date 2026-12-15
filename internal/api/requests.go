@@ -370,20 +370,52 @@ func (r *UpdateFolderRequest) Valid(_ context.Context) map[string]string {
 
 // -- assets.go ----------------------------------------------------------------
 
+// AssetMatchFieldFilter is one custom-field predicate for match-all bulk actions.
+type AssetMatchFieldFilter struct {
+	Key      string `json:"key"`
+	Operator string `json:"op"`
+	Value    string `json:"value"`
+}
+
+// AssetMatchFilter is the current library search/filter used when a bulk action
+// should apply to every matching asset instead of an explicit ID list.
+type AssetMatchFilter struct {
+	Q            string                  `json:"q,omitempty"`
+	Tags         []string                `json:"tags,omitempty"`
+	ProjectID    *string                 `json:"project_id,omitempty"`
+	FolderID     *string                 `json:"folder_id,omitempty"` // "root" for unfoldered
+	CollectionID *string                 `json:"collection_id,omitempty"`
+	Mime         *string                 `json:"mime,omitempty"`
+	SimilarTo    *string                 `json:"similar_to,omitempty"`
+	Fields       []AssetMatchFieldFilter `json:"fields,omitempty"`
+}
+
+func validateBulkAssetTarget(assetIDs []string, match *AssetMatchFilter) map[string]string {
+	p := map[string]string{}
+	hasIDs := len(assetIDs) > 0
+	hasMatch := match != nil
+	if !hasIDs && !hasMatch {
+		p["asset_ids"] = "required unless match is provided"
+		p["match"] = "required unless asset_ids is provided"
+	}
+	if hasIDs && hasMatch {
+		p["match"] = "must not be combined with asset_ids"
+	}
+	return p
+}
+
 type BulkTagRequest struct {
-	AssetIDs []string `json:"asset_ids"`
-	TagName  string   `json:"tag_name"`
-	Mode     string   `json:"mode"` // "add" (default) | "remove"
+	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
+	TagName  string            `json:"tag_name"`
+	Mode     string            `json:"mode"` // "add" (default) | "remove"
 }
 
 func (r *BulkTagRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
+	p := validateBulkAssetTarget(r.AssetIDs, r.Match)
 	r.TagName = strings.TrimSpace(strings.ToLower(r.TagName))
 	if r.TagName == "" {
 		p["tag_name"] = validationRequired
-	}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = "required, must contain at least one id"
 	}
 	if r.Mode == "" {
 		r.Mode = "add"
@@ -394,29 +426,23 @@ func (r *BulkTagRequest) Valid(_ context.Context) map[string]string {
 }
 
 type BulkProjectRequest struct {
-	AssetIDs  []string `json:"asset_ids"`
-	ProjectID *string  `json:"project_id"` // null = unassign
+	AssetIDs  []string          `json:"asset_ids"`
+	Match     *AssetMatchFilter `json:"match,omitempty"`
+	ProjectID *string           `json:"project_id"` // null = unassign
 }
 
 func (r *BulkProjectRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = validationRequired
-	}
-	return p
+	return validateBulkAssetTarget(r.AssetIDs, r.Match)
 }
 
 type BulkFolderRequest struct {
-	AssetIDs []string `json:"asset_ids"`
-	FolderID *string  `json:"folder_id"` // null = clear folder assignment
+	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
+	FolderID *string           `json:"folder_id"` // null = clear folder assignment
 }
 
 func (r *BulkFolderRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = validationRequired
-	}
-	return p
+	return validateBulkAssetTarget(r.AssetIDs, r.Match)
 }
 
 type UpdateAssetFolderRequest struct {
@@ -441,15 +467,12 @@ func (r *RenameAssetRequest) Valid(_ context.Context) map[string]string {
 }
 
 type BulkDeleteRequest struct {
-	AssetIDs []string `json:"asset_ids"`
+	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
 }
 
 func (r *BulkDeleteRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = validationRequired
-	}
-	return p
+	return validateBulkAssetTarget(r.AssetIDs, r.Match)
 }
 
 // -- tags.go ------------------------------------------------------------------
@@ -870,14 +893,12 @@ func (r *PatchAssetFieldsRequest) Valid(_ context.Context) map[string]string {
 
 type BulkPatchAssetFieldsRequest struct {
 	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
 	Values   []FieldValueInput `json:"values"`
 }
 
 func (r *BulkPatchAssetFieldsRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = validationRequired
-	}
+	p := validateBulkAssetTarget(r.AssetIDs, r.Match)
 	if len(r.Values) == 0 {
 		p["values"] = validationRequired
 	}

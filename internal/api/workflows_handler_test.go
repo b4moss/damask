@@ -157,18 +157,18 @@ func TestBulkManualRunViewerReturns403(t *testing.T) {
 }
 
 func TestBulkManualRunDisabledWorkflowReturns409(t *testing.T) {
-	assertBulkManualRunError(t, apperr.ErrConflict, http.StatusConflict)
+	assertBulkManualRunError(t, apperr.ErrConflict, http.StatusConflict, `{"asset_ids":["a1"]}`)
 }
 
 func TestBulkManualRunEmptyAssetIDsReturns422(t *testing.T) {
-	assertBulkManualRunError(t, apperr.ErrInvalidInput, http.StatusUnprocessableEntity)
+	assertBulkManualRunError(t, apperr.ErrInvalidInput, http.StatusUnprocessableEntity, `{"asset_ids":[]}`)
 }
 
 func TestBulkManualRunWorkflowNotFoundReturns404(t *testing.T) {
-	assertBulkManualRunError(t, apperr.ErrNotFound, http.StatusNotFound)
+	assertBulkManualRunError(t, apperr.ErrNotFound, http.StatusNotFound, `{"asset_ids":["a1"]}`)
 }
 
-func assertBulkManualRunError(t *testing.T, svcErr error, wantStatus int) {
+func assertBulkManualRunError(t *testing.T, svcErr error, wantStatus int, body string) {
 	t.Helper()
 	env := testutil.NewTestEnv(t)
 	env.Workflows.TriggerManualBulkFn = func(_ context.Context, _, _ string, _ []string) ([]string, error) {
@@ -177,7 +177,7 @@ func assertBulkManualRunError(t *testing.T, svcErr error, wantStatus int) {
 	req := testutil.BearerRequest(
 		http.MethodPost,
 		"/api/v1/workflows/wf_1/runs/bulk",
-		strings.NewReader(`{"asset_ids":[]}`),
+		strings.NewReader(body),
 		env.MintToken(t, "usr_1", "ws_1"),
 	)
 	resp, err := env.App.Test(req)

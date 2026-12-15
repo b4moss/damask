@@ -1,4 +1,5 @@
 import { apiFetch } from './client'
+import { bulkAssetTargetBody, type BulkAssetTarget } from './match'
 import type { definitions } from './types.gen'
 
 export type Tag = definitions['api.TagResponse']
@@ -73,12 +74,14 @@ export const tagApi = {
 
   /** POST /api/v1/assets/bulk/tag (editor+) — apply or remove a tag on multiple assets. */
   bulkTag: (
-    assetIds: string[],
+    target: BulkAssetTarget,
     tagName: string,
     mode: 'add' | 'remove' = 'add'
   ) =>
     apiFetch<void>('/api/v1/assets/bulk/tag', {
       method: 'POST',
-      body: JSON.stringify({ asset_ids: assetIds, tag_name: tagName, mode }),
+      body: JSON.stringify(
+        bulkAssetTargetBody(target, { tag_name: tagName, mode })
+      ),
     }),
 }

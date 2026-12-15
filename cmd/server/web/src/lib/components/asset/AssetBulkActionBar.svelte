@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { assetApi, type Folder, type Project } from '$lib/api'
+  import {
+    assetApi,
+    type AssetMatchFilter,
+    type Folder,
+    type Project,
+  } from '$lib/api'
   import { goto } from '$app/navigation'
   import { undoStore } from '$lib/stores/undo.svelte'
   import { BulkTagAsset } from '$lib/commands/BulkTagAsset'
@@ -24,12 +29,19 @@
   import { assetsStore } from '$lib/stores/assets.svelte'
   import { toastStore } from '$lib/stores/toast.svelte'
   import { findFolderById, flattenFolders } from '$lib/utils/folders'
+  import { foldersStore } from '$lib/stores/folders.svelte'
+  import { tagApi } from '$lib/api'
+  import { tagsManagementStore } from '$lib/stores/tagsManagement.svelte'
+  import { projectsStore } from '$lib/stores/projects.svelte'
 
   interface Props {
     selectedIds: Set<string>
     projects: Project[]
     folders: Folder[]
     activeProjectId: string | null
+    matchAll?: boolean
+    matchingTotal?: number | null
+    matchFilter?: AssetMatchFilter | null
     ondone: () => void
     onclear: () => void
   }
@@ -39,11 +51,65 @@
     projects,
     folders,
     activeProjectId,
+    matchAll = false,
+    matchingTotal = null,
+    matchFilter = null,
     ondone,
     onclear,
   }: Props = $props()
 
-  function promoteToStack() {
+  const selectedCount = $derived(
+    matchAll && matchingTotal != null ? matchingTotal : selectedIds.size
+  )
+
+  const bulkTarget = $derived(
+    matchAll && matchFilter ? { match: matchFilter } : [...selectedIds]
+  )
+
+  async function promoteToStack() {
+    if (matchAll && matchFilter) {
+      busy = true
+      try {
+        const loaded = [] as Awaited<ReturnType<typeof assetApi.list>>['assets']
+        let cursor: string | undefined
+        for (;;) {
+          const page = await assetApi.list({
+            cursor,
+            q: matchFilter.q,
+            tags: matchFilter.tags,
+            project_id: matchFilter.project_id,
+            folder_id: matchFilter.folder_id,
+            collection_id: matchFilter.collection_id,
+            similar_to: matchFilter.similar_to,
+            fieldFilters: matchFilter.fields?.map((f) => ({
+              key: f.key,
+              op: f.op as
+                | 'eq'
+                | 'lt'
+                | 'lte'
+                | 'gt'
+                | 'gte'
+                | 'contains'
+                | 'starts_with',
+              value: f.value,
+            })),
+            limit: 100,
+          })
+          loaded.push(...page.assets)
+          if (!page.next_cursor) break
+          cursor = page.next_cursor
+        }
+        const stackAssets = loaded.map((a) =>
+          assetToStack(a, assetApi.thumbUrl(a.id))
+        )
+        stackStore.fromSelection(stackAssets)
+        onclear()
+      } finally {
+        busy = false
+      }
+      return
+    }
+
     const resolved = [...selectedIds].map((id) =>
       assetsStore.assets.find((a) => a.id === id)
     )
@@ -73,10 +139,16 @@
 
   async function bulkTag() {
     const name = tagInput.trim().toLowerCase()
-    if (!name || selectedIds.size === 0) return
+    if (!name || selectedCount === 0) return
     busy = true
     try {
-      await undoStore.execute(new BulkTagAsset([...selectedIds], name))
+      if (matchAll && matchFilter) {
+        await tagApi.bulkTag({ match: matchFilter }, name)
+        tagsManagementStore.invalidate()
+        assetsStore.invalidate()
+      } else {
+        await undoStore.execute(new BulkTagAsset([...selectedIds], name))
+      }
       tagInput = ''
       ondone()
     } finally {
@@ -86,25 +158,31 @@
   }
 
   async function bulkProject(projectId: string | null) {
-    if (selectedIds.size === 0) return
+    if (selectedCount === 0) return
     busy = true
     try {
-      const ids = [...selectedIds]
-      const beforeProjectIds = new Map(
-        ids.map((id) => [
-          id,
-          assetsStore.assets.find((a) => a.id === id)?.project_id ?? null,
-        ])
-      )
-      const afterProject = projects.find((p) => p.id === projectId) ?? null
-      await undoStore.execute(
-        new BulkAssignAssetToProject(
-          ids,
-          beforeProjectIds,
-          projectId ?? '',
-          afterProject?.name ?? null
+      if (matchAll && matchFilter) {
+        await assetApi.bulkProject({ match: matchFilter }, projectId)
+        assetsStore.invalidate()
+        projectsStore.invalidate()
+      } else {
+        const ids = [...selectedIds]
+        const beforeProjectIds = new Map(
+          ids.map((id) => [
+            id,
+            assetsStore.assets.find((a) => a.id === id)?.project_id ?? null,
+          ])
         )
-      )
+        const afterProject = projects.find((p) => p.id === projectId) ?? null
+        await undoStore.execute(
+          new BulkAssignAssetToProject(
+            ids,
+            beforeProjectIds,
+            projectId ?? '',
+            afterProject?.name ?? null
+          )
+        )
+      }
       ondone()
     } finally {
       activePanel = null
@@ -113,22 +191,32 @@
   }
 
   async function bulkFolder(folderId: string | null) {
-    if (selectedIds.size === 0 || !activeProjectId) return
+    if (selectedCount === 0 || !activeProjectId) return
     busy = true
     try {
-      const assets = [...selectedIds]
-        .map((id) => assetsStore.assets.find((a) => a.id === id))
-        .filter((a): a is NonNullable<typeof a> => a != null)
-      if (assets.length === 0) return
-      const afterFolder = findFolderById(folders, folderId)
-      await undoStore.execute(
-        new BulkAssignAssetToFolder(
-          assets,
+      if (matchAll && matchFilter) {
+        await foldersStore.moveAssets(
+          { match: matchFilter },
           folderId,
-          afterFolder?.name ?? null,
           activeProjectId
         )
-      )
+        assetsStore.invalidate()
+        projectsStore.invalidate()
+      } else {
+        const assets = [...selectedIds]
+          .map((id) => assetsStore.assets.find((a) => a.id === id))
+          .filter((a): a is NonNullable<typeof a> => a != null)
+        if (assets.length === 0) return
+        const afterFolder = findFolderById(folders, folderId)
+        await undoStore.execute(
+          new BulkAssignAssetToFolder(
+            assets,
+            folderId,
+            afterFolder?.name ?? null,
+            activeProjectId
+          )
+        )
+      }
       ondone()
     } finally {
       activePanel = null
@@ -137,21 +225,23 @@
   }
 
   const selectedAssetNames = $derived(
-    [...selectedIds].map(
-      (id) =>
-        assetsStore.assets.find((a) => a.id === id)?.original_filename ?? id
-    )
+    matchAll
+      ? []
+      : [...selectedIds].map(
+          (id) =>
+            assetsStore.assets.find((a) => a.id === id)?.original_filename ?? id
+        )
   )
 
   async function bulkDelete() {
-    if (selectedIds.size === 0) return
+    if (selectedCount === 0) return
     showDeleteConfirm = true
   }
 
   async function confirmBulkDelete() {
     busy = true
     try {
-      await assetApi.bulkDelete([...selectedIds])
+      await assetApi.bulkDelete(bulkTarget)
       ondone()
     } finally {
       busy = false
@@ -181,13 +271,13 @@
   }
 </script>
 
-{#if selectedIds.size > 0}
+{#if selectedIds.size > 0 || matchAll}
   <div class="fixed bottom-10 left-1/2 z-30 -translate-x-1/2">
     <div
       class="flex items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-2.5 shadow-xl dark:border-gray-700 dark:bg-gray-900"
     >
       <span class="text-md font-medium text-gray-700 dark:text-gray-300"
-        >{selectedIds.size} selected</span
+        >{selectedCount} selected</span
       >
       <div class="h-5 w-px bg-gray-200 dark:bg-gray-700"></div>
 
@@ -352,7 +442,7 @@
         onclick={promoteToStack}
       >
         {#snippet icon()}<Layers class="h-4 w-4" />{/snippet}
-        {m.stack_create()} ({selectedIds.size}) →
+        {m.stack_create()} ({selectedCount}) →
       </Button>
 
       <div class="h-5 w-px bg-gray-200 dark:bg-gray-700"></div>
@@ -364,7 +454,8 @@
 
 {#if showBulkMetadata}
   <BulkMetadataModal
-    assetIds={[...selectedIds]}
+    assetIds={matchAll ? [] : [...selectedIds]}
+    matchFilter={matchAll ? matchFilter : null}
     onClose={() => (showBulkMetadata = false)}
     onCommit={() => {
       showBulkMetadata = false
@@ -375,7 +466,8 @@
 
 {#if showApplyWorkflow}
   <ApplyWorkflowModal
-    assetIds={[...selectedIds]}
+    assetIds={matchAll ? [] : [...selectedIds]}
+    matchFilter={matchAll ? matchFilter : null}
     onClose={() => (showApplyWorkflow = false)}
     onApplied={handleWorkflowsApplied}
   />
@@ -383,8 +475,11 @@
 
 <ConfirmModal
   bind:open={showDeleteConfirm}
-  title={m.delete_n_assets({ count: selectedIds.size })}
+  title={m.delete_n_assets({ count: selectedCount })}
   items={selectedAssetNames}
+  message={matchAll
+    ? m.bulk_match_all_delete_message({ count: selectedCount })
+    : undefined}
   onConfirm={confirmBulkDelete}
   onCancel={() => {
     showDeleteConfirm = false

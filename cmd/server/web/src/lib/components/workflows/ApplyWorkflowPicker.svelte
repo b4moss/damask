@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { AlertCircle, RefreshCw } from '@lucide/svelte'
   import { workflowsApi, type Workflow } from '$lib/api/workflows'
+  import type { AssetMatchFilter } from '$lib/api'
   import { m } from '$lib/paraglide/messages'
   import Button from '$lib/components/ui/Button.svelte'
   import Spinner from '$lib/components/ui/Spinner.svelte'
@@ -15,10 +16,15 @@
 
   interface Props {
     assetIds: string[]
+    matchFilter?: AssetMatchFilter | null
     onApplied?: (results: AppliedWorkflow[]) => void
   }
 
-  let { assetIds, onApplied }: Props = $props()
+  let { assetIds, matchFilter = null, onApplied }: Props = $props()
+
+  const bulkTarget = $derived(
+    matchFilter ? { match: matchFilter } : assetIds
+  )
 
   let workflows = $state<Workflow[]>([])
   let checkedIds = $state(new Set<string>())
@@ -62,7 +68,7 @@
     const selected = workflows.filter((workflow) => checkedIds.has(workflow.id))
     const settled = await Promise.allSettled(
       selected.map((workflow) =>
-        workflowsApi.triggerBulk(workflow.id, assetIds).then((res) => ({
+        workflowsApi.triggerBulk(workflow.id, bulkTarget).then((res) => ({
           workflowId: workflow.id,
           workflowName: workflow.name,
           runIds: res.run_ids,

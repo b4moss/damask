@@ -29,7 +29,7 @@ func (r *AssetRepo) GetByID(_ context.Context, workspaceID, id string) (reposito
 	return r.mapStore.get("asset", id, workspaceID, func(a repository.Asset) string { return a.WorkspaceID })
 }
 
-func (r *AssetRepo) List(_ context.Context, params repository.ListAssetsParams) ([]repository.Asset, error) {
+func (r *AssetRepo) listFiltered(params repository.ListAssetsParams) []repository.Asset {
 	var similarAllow map[string]struct{}
 	if params.SimilarToIDs != nil {
 		similarAllow = make(map[string]struct{}, len(params.SimilarToIDs))
@@ -58,7 +58,22 @@ func (r *AssetRepo) List(_ context.Context, params repository.ListAssetsParams) 
 		}
 		out = append(out, a)
 	}
-	return out, nil
+	return out
+}
+
+func (r *AssetRepo) List(_ context.Context, params repository.ListAssetsParams) ([]repository.Asset, error) {
+	return r.listFiltered(params), nil
+}
+
+func (r *AssetRepo) Count(_ context.Context, params repository.ListAssetsParams) (int64, error) {
+	return int64(len(r.listFiltered(params))), nil
+}
+
+func (r *AssetRepo) CountByFields(
+	_ context.Context,
+	_ repository.ListAssetsByFieldsParams,
+) (int64, error) {
+	return 0, nil
 }
 
 func (r *AssetRepo) Create(_ context.Context, params repository.CreateAssetParams) (repository.Asset, error) {

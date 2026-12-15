@@ -40,11 +40,7 @@ func (r *assetRepo) GetByID(ctx context.Context, workspaceID, id string) (reposi
 	return toAsset(row), nil
 }
 
-func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]repository.Asset, error) {
-	var joins []string
-	var where []string
-	var args []any
-
+func buildListFilters(p repository.ListAssetsParams) (joins, where []string, args []any) {
 	where = append(where, "a.workspace_id = ?")
 	args = append(args, p.WorkspaceID)
 
@@ -54,6 +50,11 @@ func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]
 	where, args = applySearchFilter(where, args, p)
 	where, args = applyMimePrefixFilter(where, args, p)
 	where, args = applySimilarToFilter(where, args, p)
+	return joins, where, args
+}
+
+func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]repository.Asset, error) {
+	joins, where, args := buildListFilters(p)
 
 	// Cursor
 	if p.CursorID != "" && p.CursorValue != "" {
@@ -104,6 +105,24 @@ func (r *assetRepo) List(ctx context.Context, p repository.ListAssetsParams) ([]
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+func (r *assetRepo) Count(ctx context.Context, p repository.ListAssetsParams) (int64, error) {
+	joins, where, args := buildListFilters(p)
+	joinSQL := ""
+	if len(joins) > 0 {
+		joinSQL = " " + strings.Join(joins, " ")
+	}
+	query := fmt.Sprintf( //nolint:gosec // query is built with validated inputs and parameter placeholders
+		`SELECT COUNT(*) FROM assets a %s WHERE %s`,
+		joinSQL,
+		strings.Join(where, " AND "),
+	)
+	var n int64
+	if err := r.d.Reader.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func applyScopeFilter(where []string, args []any, p repository.ListAssetsParams) ([]string, []any) {
@@ -497,6 +516,58 @@ func (r *assetRepo) ListByFields(
 		out = append(out, toAsset(a))
 	}
 	return out, rows.Err()
+}
+
+func (r *assetRepo) CountByFields(
+	ctx context.Context,
+	params repository.ListAssetsByFieldsParams,
+) (int64, error) {
+	filters := params.FieldFilters
+	if len(filters) == 0 {
+		return 0, nil
+	}
+
+	joins := make([]string, len(filters))
+	whereFilters := make([]string, len(filters))
+	var joinArgs []any
+	var valueArgs []any
+
+	for i, f := range filters {
+		alias := fmt.Sprintf("v%d", i+1)
+		joins[i] = fmt.Sprintf(
+			`JOIN asset_field_values %s ON %s.asset_id = a.id AND %s.field_id = (SELECT id FROM field_definitions WHERE workspace_id = ? AND key = ? AND deleted_at IS NULL LIMIT 1)`,
+			alias,
+			alias,
+			alias,
+		)
+		joinArgs = append(joinArgs, params.WorkspaceID, f.Key)
+		whereFilters[i] = fieldFilterSQL(f, alias)
+		valueArgs = append(valueArgs, fieldFilterArgs(f)...)
+	}
+
+	var args []any
+	args = append(args, joinArgs...)
+	args = append(args, params.WorkspaceID)
+	args = append(args, valueArgs...)
+
+	filterClauses := ""
+	if len(whereFilters) > 0 {
+		filterClauses = "AND " + strings.Join(whereFilters, " AND ")
+	}
+
+	query := fmt.Sprintf( //nolint:gosec // query is built with validated inputs and parameter placeholders
+		`SELECT COUNT(*)
+		FROM assets a
+		%s
+		WHERE a.workspace_id = ?
+		  %s
+	`, strings.Join(joins, "\n"), filterClauses)
+
+	var n int64
+	if err := r.d.Reader.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("CountByFields: %w", err)
+	}
+	return n, nil
 }
 
 // fieldFilterSQL returns the SQL WHERE clause for one filter using the given table alias.
