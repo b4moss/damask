@@ -58,11 +58,11 @@ export const foldersStore = {
   },
 
   async moveAssets(
-    assetIds: string[],
+    target: import('$lib/api').BulkAssetTarget,
     folderId: string | null,
     projectId: string
   ) {
-    await assetApi.bulkFolder(assetIds, folderId)
+    await assetApi.bulkFolder(target, folderId)
     await foldersStore.loadForProject(projectId)
   },
 }

@@ -13,6 +13,10 @@ import (
 type MockAssetService struct {
 	GetFn                           func(ctx context.Context, workspaceID, assetID string) (*service.AssetDTO, error)
 	ListFn                          func(ctx context.Context, params service.ListAssetsParams) ([]*service.AssetDTO, error)
+	CountFn                         func(ctx context.Context, params service.ListAssetsParams) (int64, error)
+	ListMatchingIDsFn               func(ctx context.Context, params service.ListAssetsParams) ([]string, error)
+	CountByFieldsFn                 func(ctx context.Context, params service.ListAssetsByFieldsParams) (int64, error)
+	ListMatchingIDsByFieldsFn       func(ctx context.Context, params service.ListAssetsByFieldsParams) ([]string, error)
 	MoveFn                          func(ctx context.Context, workspaceID, assetID string, p service.MoveAssetParams) (*service.AssetDTO, error)
 	RenameFn                        func(ctx context.Context, workspaceID, assetID, newStem string) (*service.AssetDTO, error)
 	DeleteFn                        func(ctx context.Context, workspaceID, assetID string) error
@@ -46,6 +50,37 @@ func (m *MockAssetService) Get(ctx context.Context, workspaceID, assetID string)
 func (m *MockAssetService) List(ctx context.Context, params service.ListAssetsParams) ([]*service.AssetDTO, error) {
 	if m.ListFn != nil {
 		return m.ListFn(ctx, params)
+	}
+	return nil, nil
+}
+
+func (m *MockAssetService) Count(ctx context.Context, params service.ListAssetsParams) (int64, error) {
+	if m.CountFn != nil {
+		return m.CountFn(ctx, params)
+	}
+	return 0, nil
+}
+
+func (m *MockAssetService) ListMatchingIDs(ctx context.Context, params service.ListAssetsParams) ([]string, error) {
+	if m.ListMatchingIDsFn != nil {
+		return m.ListMatchingIDsFn(ctx, params)
+	}
+	return nil, nil
+}
+
+func (m *MockAssetService) CountByFields(ctx context.Context, params service.ListAssetsByFieldsParams) (int64, error) {
+	if m.CountByFieldsFn != nil {
+		return m.CountByFieldsFn(ctx, params)
+	}
+	return 0, nil
+}
+
+func (m *MockAssetService) ListMatchingIDsByFields(
+	ctx context.Context,
+	params service.ListAssetsByFieldsParams,
+) ([]string, error) {
+	if m.ListMatchingIDsByFieldsFn != nil {
+		return m.ListMatchingIDsByFieldsFn(ctx, params)
 	}
 	return nil, nil
 }

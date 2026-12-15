@@ -84,7 +84,19 @@ func (s *assetService) List(ctx context.Context, params ListAssetsParams) (out [
 		}
 	}()
 
-	// For taken_at sort, look up the exif field definition ID.
+	rp, err := s.toRepoListParams(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.assets.List(ctx, rp)
+	if err != nil {
+		return nil, err
+	}
+	out = mapDTOs(rows, toAssetDTO)
+	return out, nil
+}
+
+func (s *assetService) toRepoListParams(ctx context.Context, params ListAssetsParams) (repository.ListAssetsParams, error) {
 	exifFieldID := ""
 	if params.SortField == "taken_at" {
 		fd, fdErr := s.fields.GetByKey(ctx, params.WorkspaceID, "_exif_taken_at")
@@ -93,8 +105,7 @@ func (s *assetService) List(ctx context.Context, params ListAssetsParams) (out [
 		}
 		// If the field doesn't exist, proceed with empty exifFieldID (join yields no rows).
 	}
-
-	rows, err := s.assets.List(ctx, repository.ListAssetsParams{
+	return repository.ListAssetsParams{
 		WorkspaceID:  params.WorkspaceID,
 		ProjectID:    params.ProjectID,
 		FolderID:     params.FolderID,
@@ -111,12 +122,88 @@ func (s *assetService) List(ctx context.Context, params ListAssetsParams) (out [
 		CursorID:     params.CursorID,
 		Limit:        params.Limit,
 		ExifFieldID:  exifFieldID,
-	})
+	}, nil
+}
+
+func (s *assetService) Count(ctx context.Context, params ListAssetsParams) (int64, error) {
+	rp, err := s.toRepoListParams(ctx, params)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
-	out = mapDTOs(rows, toAssetDTO)
-	return out, nil
+	rp.CursorField = ""
+	rp.CursorValue = ""
+	rp.CursorID = ""
+	rp.Limit = 0
+	return s.assets.Count(ctx, rp)
+}
+
+const matchingIDPageSize = int64(500)
+
+func (s *assetService) ListMatchingIDs(ctx context.Context, params ListAssetsParams) ([]string, error) {
+	pageParams := params
+	pageParams.SortField = "id"
+	pageParams.SortDesc = false
+	pageParams.CursorField = ""
+	pageParams.CursorValue = ""
+	pageParams.CursorID = ""
+	pageParams.Limit = matchingIDPageSize
+
+	var ids []string
+	for {
+		page, err := s.List(ctx, pageParams)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range page {
+			ids = append(ids, a.ID)
+		}
+		if int64(len(page)) < matchingIDPageSize {
+			break
+		}
+		last := page[len(page)-1]
+		pageParams.CursorField = "id"
+		pageParams.CursorID = last.ID
+		pageParams.CursorValue = last.ID
+	}
+	return ids, nil
+}
+
+func (s *assetService) CountByFields(ctx context.Context, params ListAssetsByFieldsParams) (int64, error) {
+	repoFilters := make([]repository.FieldFilter, len(params.FieldFilters))
+	for i, f := range params.FieldFilters {
+		repoFilters[i] = repository.FieldFilter{Key: f.Key, Operator: f.Operator, Value: f.Value}
+	}
+	return s.assets.CountByFields(ctx, repository.ListAssetsByFieldsParams{
+		WorkspaceID:  params.WorkspaceID,
+		FieldFilters: repoFilters,
+	})
+}
+
+func (s *assetService) ListMatchingIDsByFields(ctx context.Context, params ListAssetsByFieldsParams) ([]string, error) {
+	pageParams := params
+	pageParams.CursorAt = nil
+	pageParams.CursorID = nil
+	pageParams.Limit = matchingIDPageSize
+
+	var ids []string
+	for {
+		page, err := s.ListByFields(ctx, pageParams)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range page {
+			ids = append(ids, a.ID)
+		}
+		if int64(len(page)) < matchingIDPageSize {
+			break
+		}
+		last := page[len(page)-1]
+		created := last.CreatedAt.UTC().Format("2006-01-02 15:04:05")
+		pageParams.CursorAt = &created
+		id := last.ID
+		pageParams.CursorID = &id
+	}
+	return ids, nil
 }
 
 func (s *assetService) Move(ctx context.Context, workspaceID, assetID string, p MoveAssetParams) (*AssetDTO, error) {

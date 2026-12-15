@@ -118,11 +118,17 @@ func (s *Server) handleListAssetsByFields(c fiber.Ctx, workspaceID string, limit
 		return ErrorStatusResponse(c, err)
 	}
 
-	// Convert service DTOs to the existing response type via dbgen shim.
-	// batchVersionCounts / batchVariantCounts still use s.db; that is handled
-	// by the assets handler layer which calls those helpers directly.
-	// For now return the slim asset list without counts (consistent with other list paths).
-	return c.JSON(buildAssetListResponseFromDTOs(assets, limit, apiCreatedAtField, nil, nil, nil))
+	response := buildAssetListResponseFromDTOs(assets, limit, apiCreatedAtField, nil, nil, nil)
+	if cursorAt == nil && cursorID == nil {
+		if n, countErr := s.assets.CountByFields(c.Context(), service.ListAssetsByFieldsParams{
+			WorkspaceID:  workspaceID,
+			FieldFilters: svcFilters,
+		}); countErr == nil {
+			total := int(n)
+			response.Total = &total
+		}
+	}
+	return c.JSON(response)
 }
 
 var keyRegexp = regexp.MustCompile(`^[a-z0-9_]+$`)
@@ -624,18 +630,23 @@ func (s *Server) handleBulkPatchAssetFields(c fiber.Ctx) error {
 		return nil
 	}
 
+	assetIDs, resolveErr := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if resolveErr != nil {
+		return resolveErr
+	}
+
 	inputs := make([]service.SetFieldValueInput, len(body.Values))
 	for i, v := range body.Values {
 		inputs[i] = service.SetFieldValueInput{FieldID: v.FieldID, Value: v.Value}
 	}
 
-	result, err := s.assetFields.BulkSetValues(c.Context(), claims.WorkspaceID, claims.UserID, body.AssetIDs, inputs)
+	result, err := s.assetFields.BulkSetValues(c.Context(), claims.WorkspaceID, claims.UserID, assetIDs, inputs)
 	if err != nil {
 		return ErrorStatusResponse(c, err)
 	}
 
-	assetIDsCopy := make([]string, len(body.AssetIDs))
-	copy(assetIDsCopy, body.AssetIDs)
+	assetIDsCopy := make([]string, len(assetIDs))
+	copy(assetIDsCopy, assetIDs)
 	ftsCtx := context.WithoutCancel(c.Context())
 	go func() {
 		for _, assetID := range assetIDsCopy {
@@ -655,15 +666,13 @@ type FieldValueInput struct {
 // -- Bulk fields preview -------------------------------------------------------
 
 type BulkFieldsPreviewRequest struct {
-	AssetIDs []string `json:"asset_ids"`
-	FieldIDs []string `json:"field_ids"` // optional; empty = all active fields
+	AssetIDs []string          `json:"asset_ids"`
+	Match    *AssetMatchFilter `json:"match,omitempty"`
+	FieldIDs []string          `json:"field_ids"` // optional; empty = all active fields
 }
 
 func (r *BulkFieldsPreviewRequest) Valid(_ context.Context) map[string]string {
-	p := map[string]string{}
-	if len(r.AssetIDs) == 0 {
-		p["asset_ids"] = "required"
-	}
+	p := validateBulkAssetTarget(r.AssetIDs, r.Match)
 	if len(r.FieldIDs) > maxBulkFieldSize {
 		p["field_ids"] = fmt.Sprintf("must not exceed %d", maxBulkFieldSize)
 	}
@@ -703,7 +712,12 @@ func (s *Server) handleBulkFieldsPreview(c fiber.Ctx) error {
 		return nil
 	}
 
-	entries, err := s.assetFields.BulkPreview(c.Context(), claims.WorkspaceID, body.AssetIDs, body.FieldIDs)
+	assetIDs, resolveErr := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if resolveErr != nil {
+		return resolveErr
+	}
+
+	entries, err := s.assetFields.BulkPreview(c.Context(), claims.WorkspaceID, assetIDs, body.FieldIDs)
 	if err != nil {
 		return ErrorStatusResponse(c, err)
 	}

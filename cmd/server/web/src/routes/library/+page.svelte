@@ -13,6 +13,7 @@
   import { foldersStore } from '$lib/stores/folders.svelte'
   import { navigationStore } from '$lib/stores/navigation.svelte'
   import { selectionStore } from '$lib/stores/selection.svelte'
+  import { currentMatchFilter } from '$lib/utils/matchFilter'
   import { createRubberBand } from '$lib/stores/rubberBand.svelte'
   import LibraryHeader from '$lib/components/LibraryHeader.svelte'
   import AssetGrid from '$lib/components/asset/AssetGrid.svelte'
@@ -201,9 +202,26 @@
   async function confirmDeleteAssets() {
     const ids = pendingDeleteIds
     pendingDeleteIds = []
-    await assetApi.bulkDelete(ids)
+    if (selectionStore.matchAll && selectionStore.matchFilter) {
+      await assetApi.bulkDelete({ match: selectionStore.matchFilter })
+    } else {
+      await assetApi.bulkDelete(ids)
+    }
     handleBulkDone()
   }
+
+  const showSelectAllMatching = $derived(
+    selectionStore.selectedIds.size > 0 &&
+      !selectionStore.matchAll &&
+      assetsStore.total != null &&
+      assetsStore.total > selectionStore.selectedIds.size &&
+      selectionStore.selectedIds.size === assetsStore.assets.length
+  )
+
+  $effect(() => {
+    // Clear match-all when the active library filter changes.
+    selectionStore.syncMatchFilter(currentMatchFilter())
+  })
 
   function handleDeleted(id: string) {
     assetsStore.remove(id)
@@ -309,8 +327,11 @@
       }
     },
     'asset.delete': () => {
-      if (selectionStore.selectedIds.size === 0) return
-      pendingDeleteIds = [...selectionStore.selectedIds]
+      if (selectionStore.selectedIds.size === 0 && !selectionStore.matchAll)
+        return
+      pendingDeleteIds = selectionStore.matchAll
+        ? []
+        : [...selectionStore.selectedIds]
       showDeleteConfirm = true
     },
     'asset.download': () => {
@@ -517,6 +538,33 @@
   onchange={(filters) => assetsStore.setFieldFilters(filters)}
 />
 
+{#if showSelectAllMatching || selectionStore.matchAll}
+  <div
+    class="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-center text-sm text-[var(--text-secondary)] sm:px-6"
+  >
+    {#if selectionStore.matchAll && selectionStore.matchingTotal != null}
+      <span
+        >{m.selected_assets({ count: selectionStore.matchingTotal })}</span
+      >
+    {:else if showSelectAllMatching && assetsStore.total != null}
+      <span
+        >{m.all_loaded_selected({ loaded: selectionStore.selectedIds.size })}
+      </span>
+      <button
+        type="button"
+        class="ml-1 font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-400"
+        onclick={() =>
+          selectionStore.selectAllMatching(
+            assetsStore.total ?? selectionStore.selectedIds.size,
+            currentMatchFilter()
+          )}
+      >
+        {m.select_all_matching_assets({ count: assetsStore.total })}
+      </button>
+    {/if}
+  </div>
+{/if}
+
 {#if zoomOverlay}
   <ZoomOverlay
     src={zoomOverlay.src}
@@ -571,6 +619,9 @@
   projects={projectsStore.projects}
   folders={foldersStore.foldersForActiveProject}
   activeProjectId={navigationStore.activeProjectId}
+  matchAll={selectionStore.matchAll}
+  matchingTotal={selectionStore.matchingTotal}
+  matchFilter={selectionStore.matchFilter}
   ondone={handleBulkDone}
   onclear={() => selectionStore.clear()}
 />
@@ -602,8 +653,17 @@
 
 <ConfirmModal
   bind:open={showDeleteConfirm}
-  title={m.delete_n_assets({ count: pendingDeleteIds.length })}
-  items={pendingDeleteNames}
+  title={m.delete_n_assets({
+    count: selectionStore.matchAll
+      ? (selectionStore.matchingTotal ?? 0)
+      : pendingDeleteIds.length,
+  })}
+  items={selectionStore.matchAll ? [] : pendingDeleteNames}
+  message={selectionStore.matchAll
+    ? m.bulk_match_all_delete_message({
+        count: selectionStore.matchingTotal ?? 0,
+      })
+    : undefined}
   onConfirm={confirmDeleteAssets}
   onCancel={() => {
     showDeleteConfirm = false
