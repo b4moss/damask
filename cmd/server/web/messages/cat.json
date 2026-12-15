@@ -27,6 +27,7 @@
   "added_to_collection": "Afegit a {name}",
   "address_copied": "Adreça d'ingestió copiada",
   "ai_cannot_reload": "No s'ha pogut actualitzar la llista de models. S'utilitzen els valors per defecte.",
+  "ai_models_fetch_failed": "No s'han pogut carregar els models d'aquest proveïdor: {reason}",
   "ai_model": "Model",
   "ai_provider": "Proveïdor",
   "all": "Tots",
