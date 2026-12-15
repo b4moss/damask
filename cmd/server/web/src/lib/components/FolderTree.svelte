@@ -1,7 +1,8 @@
 <script lang="ts">
   import { authStore } from '$lib/stores/auth.svelte'
   import { foldersStore } from '$lib/stores/folders.svelte'
-  import { type Folder } from '$lib/api'
+  import { selectionStore } from '$lib/stores/selection.svelte'
+  import { type BulkAssetTarget, type Folder } from '$lib/api'
   import { ChevronRight, Dot, EllipsisVertical } from '@lucide/svelte'
   import InlineEditForm from '$lib/components/ui/InlineEditForm.svelte'
   import ContextMenu from '$lib/components/ui/ContextMenu.svelte'
@@ -12,6 +13,7 @@
   import { m } from '$lib/paraglide/messages'
   import { getProjectColor } from '$lib/stores/assetView'
   import { projectsStore } from '$lib/stores/projects.svelte'
+  import { resolveDropBulkTarget } from '$lib/utils/resolveDropBulkTarget'
 
   interface Props {
     folders: Folder[]
@@ -20,7 +22,7 @@
     selectedAssetIds: Set<string>
     ingestToken?: string | null
     onselect: (folderId: string | null) => void
-    onassetsDropped: (assetIds: string[], folderId: string | null) => void
+    onassetsDropped: (target: BulkAssetTarget, folderId: string | null) => void
   }
 
   let {
@@ -136,11 +138,12 @@
     dropTargetId = null
     const assetId = e.dataTransfer?.getData('text/plain')
     if (!assetId) return
-    const assetIds =
-      selectedAssetIds.has(assetId) && selectedAssetIds.size > 1
-        ? [...selectedAssetIds]
-        : [assetId]
-    onassetsDropped(assetIds, folderId)
+    const target = resolveDropBulkTarget(assetId, {
+      selectedIds: selectedAssetIds,
+      matchAll: selectionStore.matchAll,
+      matchFilter: selectionStore.matchFilter,
+    })
+    onassetsDropped(target, folderId)
   }
 
   function handleKeydown(e: KeyboardEvent) {

@@ -244,7 +244,11 @@ func TestListAssets_SimilarTo_TotalIncludesAnchorAndAllMatches(t *testing.T) {
 		t.Fatalf("expected 200, got %d", code)
 	}
 	if body.Total == nil || *body.Total != 4 {
-		t.Fatalf("expected total=4 (anchor + 3 matches), got %v", body.Total)
+		got := "<nil>"
+		if body.Total != nil {
+			got = fmt.Sprintf("%d", *body.Total)
+		}
+		t.Fatalf("expected total=4 (anchor + 3 matches), got %s", got)
 	}
 	if len(body.Assets) < 2 {
 		t.Fatalf("expected pinned anchor plus at least one match on the first page, got %#v", body.Assets)

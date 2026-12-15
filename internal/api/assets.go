@@ -372,7 +372,29 @@ func (s *Server) handleListAssets(c fiber.Ctx) error {
 
 	response := buildAssetListResponseFromDTOs(assets, limit, lp.SortField, versionCounts, variantCounts, tagsByAsset)
 	if sim.Meta != nil {
+		// Match-all (and the "Select all N matching" banner) must cover every
+		// similar asset plus the pinned anchor shown in the grid — not just the
+		// first page of similar matches.
+		countParams := lp
+		countParams.CursorField = ""
+		countParams.CursorValue = ""
+		countParams.CursorID = ""
 		total := resultCount
+		if n, countErr := s.assets.Count(c.Context(), countParams); countErr == nil {
+			total = int(n)
+		}
+		if sim.Anchor != nil {
+			anchorCounted := false
+			for _, id := range lp.SimilarToIDs {
+				if id == sim.Anchor.ID {
+					anchorCounted = true
+					break
+				}
+			}
+			if !anchorCounted {
+				total++
+			}
+		}
 		response.NextCursor = nextCursorFor(similarAssets, limit, lp.SortField)
 		response.Total = &total
 		response.Similarity = sim.Meta

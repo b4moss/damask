@@ -9,7 +9,9 @@ export function resolveDropBulkTarget(
     matchFilter: AssetMatchFilter | null
   }
 ): BulkAssetTarget {
-  // Intentionally incomplete: match-all path lands in the follow-up fix commit.
+  if (opts.matchAll && opts.matchFilter) {
+    return { match: opts.matchFilter }
+  }
   if (opts.selectedIds.has(draggedAssetId) && opts.selectedIds.size > 1) {
     return [...opts.selectedIds]
   }

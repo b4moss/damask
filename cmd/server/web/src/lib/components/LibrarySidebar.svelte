@@ -10,6 +10,7 @@
   } from '$lib/api/storage'
   import ProjectSidebar from '$lib/components/ProjectSidebar.svelte'
   import WorkspaceSwitcher from '$lib/components/WorkspaceSwitcher.svelte'
+  import { assetApi, type BulkAssetTarget } from '$lib/api'
   import { BulkAssignAssetToFolder } from '$lib/commands/BulkAssignAssetToFolder'
   import { BulkAssignAssetToProject } from '$lib/commands/BulkAssignAssetToProject'
   import { findFolderById } from '$lib/utils/folders'
@@ -160,11 +161,19 @@
   }
 
   async function handleAssetsDropped(
-    assetIds: string[],
+    target: BulkAssetTarget,
     folderId: string | null,
     projectId: string
   ) {
     try {
+      if (!Array.isArray(target) && target.match) {
+        await foldersStore.moveAssets(target, folderId, projectId)
+        assetsStore.invalidate()
+        projectsStore.invalidate()
+        selectionStore.clear()
+        return
+      }
+      const assetIds = Array.isArray(target) ? target : (target.assetIds ?? [])
       const folder = findFolderById(
         foldersStore.foldersByProject[projectId] ?? [],
         folderId
@@ -184,20 +193,29 @@
   }
 
   async function handleAssetsProjectDropped(
-    assetIds: string[],
+    target: BulkAssetTarget,
     projectId: string
   ) {
-    const beforeProjectIds = new Map(
-      assetIds.map((id) => [
-        id,
-        assetsStore.assets.find((asset) => asset.id === id)?.project_id ?? null,
-      ])
-    )
-    const projectName =
-      projectsStore.projects.find((project) => project.id === projectId)
-        ?.name ?? null
-
     try {
+      if (!Array.isArray(target) && target.match) {
+        await assetApi.bulkProject(target, projectId)
+        assetsStore.invalidate()
+        projectsStore.invalidate()
+        selectionStore.clear()
+        return
+      }
+      const assetIds = Array.isArray(target) ? target : (target.assetIds ?? [])
+      const beforeProjectIds = new Map(
+        assetIds.map((id) => [
+          id,
+          assetsStore.assets.find((asset) => asset.id === id)?.project_id ??
+            null,
+        ])
+      )
+      const projectName =
+        projectsStore.projects.find((project) => project.id === projectId)
+          ?.name ?? null
+
       await undoStore.execute(
         new BulkAssignAssetToProject(
           assetIds,
