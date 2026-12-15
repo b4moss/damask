@@ -229,7 +229,7 @@
       <img
         src={thumbUrl}
         alt=""
-        class="asset-splash pointer-events-none h-24 w-full object-contain dark:invert"
+        class="asset-splash pointer-events-none h-24 w-full object-cover dark:invert"
         style={`--progress: ${duration ? currentTime / duration : 0}`}
         loading="lazy"
       />
@@ -243,7 +243,12 @@
     {/if}
   </button>
 
-  <div class="flex items-center gap-3">
+  <!-- Themed surface: lightbox is always dark (bg-black/70) even in light
+       theme; share preview can be light. Own background keeps contrast. -->
+  <div
+    class="flex items-center gap-3 rounded-xl bg-white/95 px-3 py-2 shadow-sm ring-1 ring-black/10 dark:bg-slate-950/90 dark:ring-white/10"
+    data-testid="audio-player-controls"
+  >
     <button
       type="button"
       class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900"
@@ -258,7 +263,7 @@
     </button>
 
     <div
-      class="flex min-w-[5.5rem] items-center gap-1 font-mono text-xs text-slate-700 dark:text-slate-200"
+      class="flex min-w-[5.5rem] items-center gap-1 font-mono text-xs text-slate-800 dark:text-slate-100"
     >
       <span data-testid="audio-current-time">{formatTime(currentTime)}</span>
       <span>/</span>
@@ -268,7 +273,7 @@
     <div class="ml-auto flex items-center gap-2">
       <button
         type="button"
-        class="inline-flex h-8 w-8 items-center justify-center text-slate-700 dark:text-slate-200"
+        class="inline-flex h-8 w-8 items-center justify-center text-slate-800 dark:text-slate-100"
         aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
         onclick={toggleMute}
       >
