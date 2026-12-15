@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { Asset, PublicAsset } from '$lib/api'
   import AssetIcon from '$lib/components/asset/AssetIcon.svelte'
+  import AudioPlayer from '$lib/components/AudioPlayer.svelte'
 
   type Props = {
     asset: Asset | PublicAsset
     category: 'document' | 'audio' | 'video' | 'image'
     thumbUrl: string
     assetUrl: string
+    peaksUrl?: string | null
     zoomIn?: () => void
     zoomOut?: () => void
     zoomReset?: () => void
@@ -19,6 +21,7 @@
     asset,
     thumbUrl,
     assetUrl,
+    peaksUrl = null,
     zoomIn = $bindable(),
     zoomOut = $bindable(),
     zoomReset = $bindable(),
@@ -27,17 +30,8 @@
   }: Props = $props()
   let isPdf = $derived(asset.mime_type.includes('/pdf'))
   let haveSplashImage = $derived(
-    thumbUrl && (category === 'audio' || (category === 'document' && !isPdf))
+    thumbUrl && category === 'document' && !isPdf
   )
-
-  let audioEl: HTMLAudioElement | undefined = $state()
-  let audioProgress = $state(0)
-
-  function onAudioTimeUpdate() {
-    if (audioEl && audioEl.duration) {
-      audioProgress = audioEl.currentTime / audioEl.duration
-    }
-  }
 
   // Progressive image load: show thumb immediately, crossfade to full once loaded
   let fullLoaded = $state(false)
@@ -171,8 +165,7 @@
       data-asset-dynamic-resource={asset.id}
       class="{!splashAlone
         ? 'asset-splash'
-        : ''} min-w-xl object-cover {category === 'audio' ? 'invert' : ''}"
-      style={category === 'audio' ? `--progress: ${audioProgress}` : undefined}
+        : ''} min-w-xl object-cover"
       loading="lazy"
       onerror={(e) => {
         ;(e.currentTarget as HTMLImageElement).style.display = 'none'
@@ -195,19 +188,13 @@
       Your browser does not support the video tag.
     </video>
   {:else if category === 'audio'}
-    <audio
-      class="w-full"
-      controls
-      bind:this={audioEl}
-      ontimeupdate={onAudioTimeUpdate}
-    >
-      <source
-        data-asset-dynamic-resource={asset.id}
-        src={assetUrl}
-        type={asset.mime_type}
-      />
-      Your browser does not support the audio element.
-    </audio>
+    <AudioPlayer
+      src={assetUrl}
+      mimeType={asset.mime_type}
+      {thumbUrl}
+      {peaksUrl}
+      filename={asset.original_filename}
+    />
   {:else if !thumbUrl}
     <div class="flex h-full items-center justify-center">
       <div
@@ -247,22 +234,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .image-crossfade .thumb-overlay {
-      transition: none;
-    }
-  }
-
-  .asset-splash {
-    mask-image: linear-gradient(
-      to right,
-      black calc(var(--progress, 0) * 100%),
-      rgba(0, 0, 0, 0.3) calc(var(--progress, 0) * 100%)
-    );
-    mask-mode: alpha;
-    transition: mask-image 0.1s linear;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .asset-splash {
       transition: none;
     }
   }

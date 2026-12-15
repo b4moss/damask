@@ -206,6 +206,11 @@ export const assetApi = {
     return opts?.download ? `${base}?download=1` : base
   },
 
+  /** GET /api/v1/assets/:id/waveform — precomputed peaks for the interactive audio player. */
+  waveformUrl(id: string): string {
+    return `${API_BASE}/api/v1/assets/${id}/waveform`
+  },
+
   /** GET /api/v1/assets/:id/comments — list comments for an asset. */
   listAssetComments: (id: string) =>
     apiFetch<ShareComment[]>(`/api/v1/assets/${id}/comments`),

@@ -53,6 +53,9 @@ LIMIT -1 OFFSET ?;
 -- name: SetVersionThumbnail :exec
 UPDATE asset_versions SET thumbnail_key = ?, thumbnail_content_type = ? WHERE id = ?;
 
+-- name: SetVersionWaveformPeaks :exec
+UPDATE asset_versions SET waveform_peaks_key = ? WHERE id = ?;
+
 -- name: HardDeleteVersion :exec
 DELETE FROM asset_versions WHERE id = ?;
 

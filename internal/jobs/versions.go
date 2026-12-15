@@ -53,7 +53,7 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 
 	slog.DebugContext(ctx, "generate thumbnail", "mime_type", p.MimeType, "storage_key", p.StorageKey)
 
-	thumbData, thumbExt, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
+	thumbData, thumbExt, peaks, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
 	if err != nil {
 		slog.WarnContext(ctx, "generate thumbnail failed", "mime_type", p.MimeType, "error", err)
 		if markErr := s.markVersionNoPreview(ctx, p); markErr != nil {
@@ -85,6 +85,8 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 	}); err != nil {
 		return fmt.Errorf("set version thumbnail: %w", err)
 	}
+
+	s.storeVersionWaveformPeaks(ctx, p.WorkspaceID, p.AssetID, p.VersionID, peaks)
 
 	// Compute perceptual hash for image assets (non-fatal).
 	if transform.IsImageMime(p.MimeType) && !transform.NeedsMagickRaster(p.MimeType) {

@@ -21,6 +21,7 @@
     previewCategory: 'image' | 'video' | 'audio' | 'document'
     previewThumbUrl: string
     previewFileUrl: string
+    peaksUrl?: string | null
     selectedTool: VariantTab | null
     reuseParams?: Record<string, unknown> | null
     reuseNonce?: number
@@ -46,6 +47,7 @@
     previewCategory,
     previewThumbUrl,
     previewFileUrl,
+    peaksUrl = null,
     selectedTool,
     reuseParams = null,
     reuseNonce = 0,
@@ -115,6 +117,8 @@
     const src = e.target as HTMLElement
     if (src.classList.contains('asset-preview-full')) return
     if (src.classList.contains('asset-preview-toolbar')) return
+    // Clicks inside the custom audio player (controls / waveform) must not close.
+    if (src.closest?.('[data-testid="audio-player"]')) return
     onClose()
   }
 </script>
@@ -160,6 +164,7 @@
           category={previewCategory}
           thumbUrl={previewThumbUrl}
           assetUrl={previewFileUrl}
+          {peaksUrl}
           bind:zoomIn
           bind:zoomOut
           bind:zoomReset

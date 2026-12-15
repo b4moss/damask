@@ -424,6 +424,7 @@ func NewRouter(
 	api.Get("/assets/:id/comments", s.handleGetComments)
 	api.Get("/assets/:id/file", s.handleGetAssetFile)
 	api.Get("/assets/:id/thumb", s.handleGetAssetThumb)
+	api.Get("/assets/:id/waveform", s.handleGetAssetWaveform)
 	api.Post(
 		"/assets/:id/thumb/regenerate",
 		auth.RequireRole(getRoleFn, auth.Editor),
@@ -534,6 +535,7 @@ func NewRouter(
 	)
 	api.Get("/assets/:id/variants/:vid/file", s.handleGetVariantFile)
 	api.Get("/assets/:id/variants/:vid/thumb", s.handleGetVariantThumb)
+	api.Get("/assets/:id/variants/:vid/waveform", s.handleGetVariantWaveform)
 	api.Delete("/assets/:id/variants/:vid", auth.RequireRole(getRoleFn, auth.Editor), s.handleDeleteVariant)
 
 	// Text tracks

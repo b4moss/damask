@@ -56,12 +56,12 @@ var audioCodecs = map[string]audioCodec{
 	audioFormatWAV:  {codec: "pcm_s16le", ext: ".wav", mimeType: audioMimeWAV, lossless: true},
 }
 
-func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType string) ([]byte, string, error) {
+func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType string) (AudioWaveformResult, error) {
 	ext := MimeToExt(mimeType)
 
 	tmpPath, cleanup, err := writeToTempFile(ctx, src, ext)
 	if err != nil {
-		return nil, "", fmt.Errorf("temp file: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("temp file: %w", err)
 	}
 	defer cleanup()
 
@@ -70,7 +70,7 @@ func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType
 	output := tmpPath + "_thumb" + ".png"
 
 	if !t.ffmpeg.available() {
-		return nil, "", errFFmpegUnavailable(t.ffmpeg.configuredPath)
+		return AudioWaveformResult{}, errFFmpegUnavailable(t.ffmpeg.configuredPath)
 	}
 	cmd := t.ffmpeg.commandFFmpeg(ctx,
 		"-i",
@@ -86,20 +86,58 @@ func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType
 	cmd.Stderr = &stderr
 
 	if err = cmd.Run(); err != nil {
-		return nil, "", fmt.Errorf("ffmpeg failed: %w — stderr: %s", err, stderr.String())
+		return AudioWaveformResult{}, fmt.Errorf("ffmpeg failed: %w — stderr: %s", err, stderr.String())
 	}
 
 	f, err := os.Open(output)
 	if err != nil {
-		return nil, "", fmt.Errorf("open thumb: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("open thumb: %w", err)
 	}
 	defer f.Close()
 	thumbData, err := io.ReadAll(f)
 	if err != nil {
-		return nil, "", fmt.Errorf("read thumb: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("read thumb: %w", err)
 	}
 
-	return thumbData, MimeImagePNG, nil
+	peaks, peaksErr := t.extractAudioPeaks(ctx, tmpPath)
+	if peaksErr != nil {
+		// PNG preview still succeeds; interactive peaks can be regenerated later.
+		peaks = nil
+	}
+
+	return AudioWaveformResult{
+		PNG:         thumbData,
+		ContentType: MimeImagePNG,
+		Peaks:       peaks,
+	}, nil
+}
+
+// extractAudioPeaks decodes mono PCM via ffmpeg and downsamples to DefaultWaveformPeakCount.
+func (t *transformer) extractAudioPeaks(ctx context.Context, srcPath string) ([]float64, error) {
+	if !t.ffmpeg.available() {
+		return nil, errFFmpegUnavailable(t.ffmpeg.configuredPath)
+	}
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd := t.ffmpeg.commandFFmpeg(ctx,
+		"-i", srcPath,
+		"-ac", "1",
+		"-filter:a", fmt.Sprintf("aresample=%d", audioPeaksSampleRate),
+		"-map", "0:a:0",
+		"-c:a", "pcm_s16le",
+		"-f", "s16le",
+		"-",
+	)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("ffmpeg peaks: %w — stderr: %s", err, stderr.String())
+	}
+	peaks := PeaksFromPCM16LE(stdout.Bytes(), DefaultWaveformPeakCount)
+	if len(peaks) == 0 {
+		return nil, errors.New("no audio peaks extracted")
+	}
+	return peaks, nil
 }
 
 // ExtractAudio strips video streams from srcPath and writes the audio stream to dstPath.

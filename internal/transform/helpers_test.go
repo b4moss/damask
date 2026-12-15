@@ -105,8 +105,12 @@ func (t *mockTransformer) ImagePreview(_ io.Reader, _ transform.PreviewParams) (
 func (t *mockTransformer) RemoveBackground(_ context.Context, _ []byte, _ string) ([]byte, error) {
 	return t.pixel(imaging.JPEG), nil
 }
-func (t *mockTransformer) AudioWaveform(_ context.Context, _ io.Reader, _ string) ([]byte, string, error) {
-	return t.pixel(imaging.JPEG), transform.MimeImageJPEG, nil
+func (t *mockTransformer) AudioWaveform(_ context.Context, _ io.Reader, _ string) (transform.AudioWaveformResult, error) {
+	return transform.AudioWaveformResult{
+		PNG:         t.pixel(imaging.JPEG),
+		ContentType: transform.MimeImageJPEG,
+		Peaks:       []float64{0.1, 0.5, 0.2},
+	}, nil
 }
 func (t *mockTransformer) ExtractAudio(_ context.Context, _, _ string, _ transform.AudioParams) error {
 	return nil

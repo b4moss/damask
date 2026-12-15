@@ -77,7 +77,16 @@
     }
   })
 
+  function isNativeControlTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false
+    if (target.isContentEditable) return true
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA'
+  }
+
   function handleWindowKeydown(e: KeyboardEvent) {
+    // Do not steal arrows/space from volume sliders or other form controls.
+    if (isNativeControlTarget(e.target)) return
     if (store.panelOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       store.navigateAsset(shareId, e.key === 'ArrowLeft' ? 'prev' : 'next')
