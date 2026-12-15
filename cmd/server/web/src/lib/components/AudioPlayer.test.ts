@@ -67,14 +67,19 @@ describe('AudioPlayer', () => {
     expect(img.className).toMatch(/dark:invert/)
   })
 
-  it('uses theme-aware colours for time and mute controls', () => {
+  it('keeps time and mute readable on light pages and dark overlays', () => {
     renderPlayer()
+    // Own themed surface so dark text stays readable on the lightbox's
+    // always-dark backdrop, and light text stays readable in dark theme.
+    const controls = screen.getByTestId('audio-player-controls')
+    expect(controls.className).toMatch(/bg-white/)
+    expect(controls.className).toMatch(/dark:bg-/)
     const timeRow = screen.getByTestId('audio-current-time').parentElement
-    expect(timeRow?.className).toMatch(/text-slate-700/)
-    expect(timeRow?.className).toMatch(/dark:text-slate-200/)
+    expect(timeRow?.className).toMatch(/text-slate-(700|800)/)
+    expect(timeRow?.className).toMatch(/dark:text-slate-(100|200)/)
     const mute = screen.getByRole('button', { name: /mute/i })
-    expect(mute.className).toMatch(/text-slate-700/)
-    expect(mute.className).toMatch(/dark:text-slate-200/)
+    expect(mute.className).toMatch(/text-slate-(700|800)/)
+    expect(mute.className).toMatch(/dark:text-slate-(100|200)/)
   })
 
   it('toggles playback on Space when focused', async () => {
