@@ -63,6 +63,9 @@ func (t *thumbnailer) GenerateThumbnailData(
 		}
 		return t.ThumbnailFromVideo(ctx, rc, mimeType)
 
+	case NeedsMagickRaster(mimeType):
+		return t.ThumbnailFromMagickRaster(ctx, rc, mimeType)
+
 	case IsImageMime(mimeType):
 		return t.ThumbnailFromImage(rc)
 
@@ -129,6 +132,24 @@ func (t *thumbnailer) ThumbnailFromImage(rc io.ReadCloser) ([]byte, string, erro
 		return nil, "", err
 	}
 	return data, FormatExtension(FormatJPEG), nil
+}
+
+// ThumbnailFromMagickRaster rasterizes formats Go cannot decode (SVG, later PSD)
+// to a PNG thumbnail via ImageMagick.
+func (t *thumbnailer) ThumbnailFromMagickRaster(
+	ctx context.Context,
+	rc io.ReadCloser,
+	mimeType string,
+) ([]byte, string, error) {
+	if !t.transformer.ImageMagickAvailable() {
+		slog.DebugContext(ctx, "thumbnail: convert not available, skipping magick raster", "mime_type", mimeType)
+		return nil, "", nil
+	}
+	data, err := MagickRasterizePNG(ctx, rc, mimeType)
+	if err != nil {
+		return nil, "", err
+	}
+	return data, FormatExtension(FormatPNG), nil
 }
 
 func (t *thumbnailer) ThumbnailFromText(

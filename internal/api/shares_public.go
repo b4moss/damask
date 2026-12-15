@@ -422,17 +422,16 @@ func (s *Server) handleShareGetAssetFile(c fiber.Ctx) error {
 		return nil
 	}
 
-	rc, err := s.storage.Get(c.Context(), f.StorageKey)
-	if err != nil {
-		return errRes(c, fiber.StatusNotFound, "file not found")
-	}
-
-	c.Set("Content-Type", f.MimeType)
-	c.Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, f.OriginalFilename))
-	if f.Size > 0 {
-		c.Set("Content-Length", strconv.FormatInt(f.Size, 10))
-	}
-	return c.SendStream(rc)
+	return s.streamAssetFile(
+		c,
+		f.MimeType,
+		f.OriginalFilename,
+		f.StorageKey,
+		f.WorkspaceID,
+		f.AssetID,
+		f.VersionID,
+		f.Size,
+	)
 }
 
 // handleShareGetAssetThumb serves the thumbnail for a shared asset.

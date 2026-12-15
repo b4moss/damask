@@ -289,6 +289,9 @@ type PublicAsset struct {
 
 // PublicAssetFile holds the file-serving data for a shared asset.
 type PublicAssetFile struct {
+	WorkspaceID      string
+	AssetID          string
+	VersionID        string
 	MimeType         string
 	OriginalFilename string
 	StorageKey       string

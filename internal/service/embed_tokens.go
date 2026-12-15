@@ -53,6 +53,9 @@ type EmbedTokenDTO struct {
 
 // ResolvedEmbed carries the file-serving data needed by the public /e/:token endpoints.
 type ResolvedEmbed struct {
+	WorkspaceID          string
+	AssetID              string
+	VersionID            string
 	StorageKey           string
 	ThumbnailKey         *string // nil if not yet generated
 	MimeType             string
@@ -166,6 +169,9 @@ func (s *embedTokenService) ResolveCurrentFile(ctx context.Context, tokenID stri
 	}
 
 	return &ResolvedEmbed{
+		WorkspaceID:          t.WorkspaceID,
+		AssetID:              t.AssetID,
+		VersionID:            version.ID,
 		StorageKey:           version.StorageKey,
 		ThumbnailKey:         asset.ThumbnailKey,
 		MimeType:             version.MimeType,

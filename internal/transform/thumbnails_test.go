@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"os/exec"
 	"testing"
 
 	"damask/server/internal/storage"
@@ -185,5 +186,30 @@ func TestGenerateThumbnailData(t *testing.T) {
 				t.Errorf("GenerateThumbnailData() got ext %q, want %q", gotExt, tt.wantExt)
 			}
 		})
+	}
+}
+
+func TestGenerateThumbnailData_SVGUsesMagickPNG(t *testing.T) {
+	if _, err := exec.LookPath("convert"); err != nil {
+		t.Skip("ImageMagick convert not available")
+	}
+
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+  <rect width="32" height="32" fill="#00a"/>
+</svg>`)
+	st := &mockStorage{data: map[string][]byte{"logo.svg": svg}}
+	thumbnailer := transform.NewThumbnailer(transform.NewTransformer())
+
+	data, ext, err := thumbnailer.GenerateThumbnailData(
+		context.Background(), st, transform.MimeImageSVG, "logo.svg",
+	)
+	if err != nil {
+		t.Fatalf("GenerateThumbnailData: %v", err)
+	}
+	if ext != ".png" {
+		t.Fatalf("ext = %q, want .png", ext)
+	}
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		t.Fatal("expected PNG thumbnail bytes")
 	}
 }

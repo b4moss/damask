@@ -55,11 +55,15 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 
 	thumbData, thumbExt, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
 	if err != nil {
-		return fmt.Errorf("generate thumbnail: %w", err)
+		slog.WarnContext(ctx, "generate thumbnail failed", "mime_type", p.MimeType, "error", err)
+		if markErr := s.markVersionNoPreview(ctx, p); markErr != nil {
+			return fmt.Errorf("mark no preview after thumb failure: %w", markErr)
+		}
+		return queue.Permanent(fmt.Errorf("generate thumbnail: %w", err))
 	}
 	if thumbData == nil {
 		slog.DebugContext(ctx, "generate thumbnail: unsupported file", "format", p.MimeType, "storedKey", p.StorageKey)
-		return nil // unsupported or skipped (e.g. no ffmpeg)
+		return s.markVersionNoPreview(ctx, p)
 	}
 
 	thumbKey := fmt.Sprintf("%s/%s/versions/%s/thumb%s", p.WorkspaceID, p.AssetID, p.VersionID, thumbExt)
@@ -83,7 +87,7 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 	}
 
 	// Compute perceptual hash for image assets (non-fatal).
-	if transform.IsImageMime(p.MimeType) {
+	if transform.IsImageMime(p.MimeType) && !transform.NeedsMagickRaster(p.MimeType) {
 		s.computeAndStoreVisualSimilarity(ctx, p.WorkspaceID, p.VersionID, p.StorageKey)
 	}
 
@@ -107,5 +111,31 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 		}
 	}
 
+	return nil
+}
+
+// markVersionNoPreview records a terminal no-preview outcome so the UI stops
+// showing "Generating preview…" / "Processing…".
+func (s *JobServer) markVersionNoPreview(ctx context.Context, p jobspec.VersionThumbnailJobPayload) error {
+	key := transform.NoPreviewThumbnailKey
+	ct := transform.NoPreviewContentType
+	if err := s.queries.SetVersionThumbnail(ctx, dbgen.SetVersionThumbnailParams{
+		ThumbnailKey:         &key,
+		ThumbnailContentType: ct,
+		ID:                   p.VersionID,
+	}); err != nil {
+		return fmt.Errorf("set version no-preview: %w", err)
+	}
+	ver, err := s.queries.GetVersionByIDUnchecked(ctx, p.VersionID)
+	if err == nil && ver.IsCurrent == 1 {
+		if err = s.queries.UpdateAssetThumbnail(ctx, dbgen.UpdateAssetThumbnailParams{
+			ThumbnailKey:         &key,
+			ThumbnailContentType: ct,
+			ID:                   p.AssetID,
+		}); err != nil {
+			return fmt.Errorf("set asset no-preview: %w", err)
+		}
+		s.hub.Publish(ctx, p.WorkspaceID, events.ThumbnailReady(p.AssetID, key))
+	}
 	return nil
 }

@@ -216,7 +216,7 @@
             <!-- Actions -->
             <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
               <a
-                href={versionApi.fileUrl(asset.id, v.id)}
+                href={versionApi.fileUrl(asset.id, v.id, { download: true })}
                 download
                 class="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-sm text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
               >

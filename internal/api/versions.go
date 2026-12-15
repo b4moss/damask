@@ -2,9 +2,7 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 
 	"damask/server/internal/auth"
@@ -356,17 +354,16 @@ func (s *Server) handleGetVersionFile(c fiber.Ctx) error {
 		return nil
 	}
 
-	rc, err := s.storage.Get(c.Context(), target.StorageKey)
-	if err != nil {
-		return errRes(c, fiber.StatusNotFound, "file not found")
-	}
-
-	c.Set("Content-Type", target.MimeType)
-	c.Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, asset.OriginalFilename))
-	if target.Size > 0 {
-		c.Set("Content-Length", strconv.FormatInt(target.Size, 10))
-	}
-	return c.SendStream(rc)
+	return s.streamAssetFile(
+		c,
+		target.MimeType,
+		asset.OriginalFilename,
+		target.StorageKey,
+		claims.WorkspaceID,
+		assetID,
+		target.ID,
+		target.Size,
+	)
 }
 
 // handleGetVersionThumb serves the JPEG thumbnail for a specific version.

@@ -450,5 +450,7 @@ func (s *ingesterImpl) createInitialVersion(
 		return "", "", err
 	}
 
+	maybeStoreSanitizedSVGPreview(ctx, s.stor, asset.WorkspaceID, asset.ID, versionID, mimeType, filePath)
+
 	return versionID, hash, nil
 }

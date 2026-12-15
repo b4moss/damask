@@ -22,11 +22,14 @@ const (
 	MimeImageGIF               = "image/gif"
 	MimeImageJPEG              = "image/jpeg"
 	MimeImagePNG               = "image/png"
+	MimeImagePSD               = "image/vnd.adobe.photoshop"
+	MimeImageSVG               = "image/svg+xml"
 	MimeImageWebP              = "image/webp"
 	MimeVideoMP4               = "video/mp4"
 	MimeVideoWebM              = "video/webm"
 	MimeTextPlain              = "text/plain"
 	MimeTextHTML               = "text/html"
+	MimeTextXML                = "text/xml"
 	MimeApplicationOctetStream = "application/octet-stream"
 )
 
@@ -34,6 +37,8 @@ const (
 // When content sniffing returns a generic type (zip, octet-stream, plain text),
 // it falls back to extension-based lookup to correctly identify OOXML/ODF formats
 // that are zip-based and would otherwise be misidentified.
+// SVG is detected when the extension is .svg (including XML-prolog files that
+// sniff as text/xml) or when the sniffed content contains an <svg token.
 func DetectMimeType(filePath string) (string, error) {
 	f, err := os.Open(filePath)
 	if err != nil {
@@ -43,10 +48,16 @@ func DetectMimeType(filePath string) (string, error) {
 
 	sniff := make([]byte, sniffFirstBytes)
 	n, _ := f.Read(sniff)
-	mimeType := stripMimeParams(http.DetectContentType(sniff[:n]))
+	head := sniff[:n]
+	mimeType := stripMimeParams(http.DetectContentType(head))
+	ext := strings.ToLower(filepath.Ext(filePath))
+
+	if looksLikeSVG(head) || (ext == ".svg" && isXMLMime(mimeType)) {
+		return MimeImageSVG, nil
+	}
 
 	if isGenericMime(mimeType) {
-		if ext := filepath.Ext(filePath); ext != "" {
+		if ext != "" {
 			if byExt := stripMimeParams(mime.TypeByExtension(ext)); byExt != "" {
 				return byExt, nil
 			}
@@ -54,6 +65,39 @@ func DetectMimeType(filePath string) (string, error) {
 	}
 
 	return mimeType, nil
+}
+
+func looksLikeSVG(head []byte) bool {
+	lower := strings.ToLower(string(head))
+	return strings.Contains(lower, "<svg")
+}
+
+func isXMLMime(ct string) bool {
+	switch ct {
+	case MimeTextXML, "application/xml", MimeTextHTML, MimeTextPlain:
+		return true
+	}
+	return false
+}
+
+// IsSVGMime reports whether mime is image/svg+xml.
+func IsSVGMime(mimeType string) bool {
+	return mimeType == MimeImageSVG
+}
+
+// IsPhotoshopMime reports whether mime is an Adobe Photoshop image type.
+func IsPhotoshopMime(mimeType string) bool {
+	switch mimeType {
+	case MimeImagePSD, "image/x-photoshop", "image/psd", "application/x-photoshop", "application/photoshop":
+		return true
+	}
+	return false
+}
+
+// NeedsMagickRaster reports whether thumbnails should go through ImageMagick
+// instead of Go's image decoder (SVG, PSD, and similar).
+func NeedsMagickRaster(mimeType string) bool {
+	return IsSVGMime(mimeType) || IsPhotoshopMime(mimeType)
 }
 
 func stripMimeParams(ct string) string {
@@ -65,7 +109,7 @@ func stripMimeParams(ct string) string {
 
 func isGenericMime(ct string) bool {
 	switch ct {
-	case "application/zip", "application/octet-stream", "text/plain":
+	case "application/zip", "application/octet-stream", "text/plain", MimeTextXML, "application/xml":
 		return true
 	}
 	return false

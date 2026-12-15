@@ -2,7 +2,6 @@ package api
 
 import (
 	"errors"
-	"mime"
 
 	"damask/server/internal/service"
 
@@ -63,14 +62,16 @@ func (s *Server) handlePublicEmbedFile(c fiber.Ctx) error {
 		return nil
 	}
 
-	rc, err := s.storage.Get(c.Context(), resolved.StorageKey)
-	if err != nil {
-		return errRes(c, fiber.StatusInternalServerError, "could not read file")
-	}
-
-	c.Set("Content-Type", resolved.MimeType)
-	c.Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{apiFilenameKey: resolved.Filename}))
-	return c.SendStream(rc)
+	return s.streamAssetFile(
+		c,
+		resolved.MimeType,
+		resolved.Filename,
+		resolved.StorageKey,
+		resolved.WorkspaceID,
+		resolved.AssetID,
+		resolved.VersionID,
+		0,
+	)
 }
 
 // handlePublicEmbedThumb streams the current-version thumbnail for a public embed token.
