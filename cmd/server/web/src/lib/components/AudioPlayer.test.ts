@@ -67,6 +67,17 @@ describe('AudioPlayer', () => {
     expect(img.className).toMatch(/dark:invert/)
   })
 
+  it('shows the full amplitude of the fallback PNG (not cropped by object-cover)', () => {
+    renderPlayer({ peaks: null })
+    const img = screen
+      .getByTestId('audio-waveform-fallback')
+      .querySelector('img') as HTMLImageElement
+    // 640x480 showwavespic cropped with object-cover in an h-24 strip hides
+    // loud/quiet dynamics; object-fill maps the full envelope into the strip.
+    expect(img.className.split(/\s+/)).not.toContain('object-cover')
+    expect(img.className.split(/\s+/)).toContain('object-fill')
+  })
+
   it('keeps time and mute readable on light pages and dark overlays', () => {
     renderPlayer()
     // Own themed surface so dark text stays readable on the lightbox's

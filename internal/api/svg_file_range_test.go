@@ -19,6 +19,12 @@ func TestParseBytesRange(t *testing.T) {
 		{name: "start past size", header: "bytes=100-", size: 100, wantStatus: rangeUnsatisfiable},
 		{name: "start far past size", header: "bytes=999-", size: 100, wantStatus: rangeUnsatisfiable},
 		{name: "start equals size with end", header: "bytes=100-150", size: 100, wantStatus: rangeUnsatisfiable},
+		// RFC 9110: unparsable or unknown-unit Range headers are ignored (full 200).
+		{name: "unknown unit items", header: "items=0-5", size: 100, wantStatus: rangeNone},
+		{name: "malformed non-numeric", header: "bytes=abc", size: 100, wantStatus: rangeNone},
+		{name: "malformed empty suffix", header: "bytes=-", size: 100, wantStatus: rangeNone},
+		{name: "malformed start token", header: "bytes=abc-10", size: 100, wantStatus: rangeNone},
+		{name: "malformed end token", header: "bytes=10-abc", size: 100, wantStatus: rangeNone},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
