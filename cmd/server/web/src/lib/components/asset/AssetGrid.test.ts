@@ -1,6 +1,6 @@
 import type { Asset, AssetListResponse } from '$lib/api'
 import { assetsStore } from '$lib/stores/assets.svelte'
-import { render, waitFor } from '@testing-library/svelte'
+import { cleanup, render, waitFor } from '@testing-library/svelte'
 import {
   afterEach,
   beforeAll,
@@ -57,6 +57,7 @@ type MockObserverInstance = {
   observe: (el: Element) => void
   disconnect: () => void
   el: Element | null
+  root: Element | Document | null
 }
 
 /**
@@ -69,7 +70,7 @@ function installIntersectionObserverMock() {
   const instances: MockObserverInstance[] = []
 
   class MockIntersectionObserver {
-    readonly root: Element | Document | null = null
+    readonly root: Element | Document | null
     readonly rootMargin: string
     readonly thresholds: ReadonlyArray<number> = [0]
     private el: Element | null = null
@@ -81,10 +82,12 @@ function installIntersectionObserverMock() {
       options?: IntersectionObserverInit
     ) {
       this.callback = callback
+      this.root = (options?.root as Element | Document | null | undefined) ?? null
       this.rootMargin = options?.rootMargin ?? '0px'
       this.instance = {
         callback,
         el: null,
+        root: this.root,
         observe: (el: Element) => this.observe(el),
         disconnect: () => this.disconnect(),
       }
@@ -237,6 +240,7 @@ describe('AssetGrid infinite scroll', () => {
   })
 
   afterEach(() => {
+    cleanup()
     vi.unstubAllGlobals()
   })
 
@@ -298,14 +302,14 @@ describe('AssetGrid infinite scroll', () => {
     expect(store.assets.length).toBeGreaterThanOrEqual(60)
   })
 
-  it('places the mimetype-sort sentinel on the last non-empty category', async () => {
+  it('places one mimetype-sort sentinel per non-empty category inside a group scroll', async () => {
     mockList.mockResolvedValue({
       assets: [
         makeAsset(1, { mime_type: 'image/jpeg' }),
         makeAsset(2, { mime_type: 'video/mp4' }),
-        // No audio / document — last CATEGORY_ORDER entry is empty.
+        // No audio / document — empty CATEGORY_ORDER entries stay unrendered.
       ],
-      // No further pages: this test only checks sentinel placement.
+      // No further pages: this test only checks sentinel / scroll placement.
       next_cursor: undefined,
     })
 
@@ -317,8 +321,179 @@ describe('AssetGrid infinite scroll', () => {
     await flushLoads(5)
 
     await waitFor(() => {
+      expect(container.querySelectorAll('.grid-sentinel').length).toBe(2)
+    })
+
+    const groupScrolls = container.querySelectorAll('.group-scroll')
+    expect(groupScrolls).toHaveLength(2)
+    for (const scroll of groupScrolls) {
+      expect(scroll.querySelector('.grid-sentinel')).toBeTruthy()
+      // Heading must stay outside the scroll container (sticky headings).
+      expect(scroll.querySelector('h2')).toBeNull()
+      const style = (scroll as HTMLElement).style
+      expect(style.maxHeight || scroll.className).toMatch(/60vh|max-h/)
+      expect(
+        style.overflowY === 'auto' ||
+          scroll.className.includes('overflow-y-auto')
+      ).toBe(true)
+    }
+  })
+
+  it('observes each mimetype group sentinel with that group scroll as root', async () => {
+    const observers = installIntersectionObserverMock()
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(1, { mime_type: 'image/jpeg' }),
+        makeAsset(2, { mime_type: 'video/mp4' }),
+        makeAsset(3, { mime_type: 'audio/mpeg' }),
+      ],
+      // Exhausted: only assert observer roots, do not append a second page.
+      next_cursor: undefined,
+    })
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.group-scroll').length).toBe(3)
+    })
+
+    const groupScrolls = [
+      ...container.querySelectorAll('.group-scroll'),
+    ] as HTMLElement[]
+    const active = observers.filter((o) => o.el != null)
+    expect(active.length).toBeGreaterThanOrEqual(3)
+
+    for (const scroll of groupScrolls) {
+      const sentinel = scroll.querySelector('.grid-sentinel')
+      expect(sentinel).toBeTruthy()
+      const matching = active.find((o) => o.el === sentinel)
+      expect(matching).toBeTruthy()
+      expect(matching!.root).toBe(scroll)
+    }
+  })
+
+  it('loads the next page when a group-scroll sentinel intersects', async () => {
+    mockList.mockImplementation(
+      async (params: { cursor?: string } = {}) => {
+        await Promise.resolve()
+        if (!params.cursor) {
+          return {
+            assets: [
+              ...Array.from({ length: 18 }, (_, i) =>
+                makeAsset(i + 1, { mime_type: 'image/jpeg' })
+              ),
+              makeAsset(19, { mime_type: 'video/mp4' }),
+              makeAsset(20, { mime_type: 'audio/mpeg' }),
+            ],
+            next_cursor: 'cursor-page-2',
+          }
+        }
+        if (params.cursor === 'cursor-page-2') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(21 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: undefined,
+          }
+        }
+        throw new Error(`unexpected cursor: ${params.cursor}`)
+      }
+    )
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(8)
+
+    await waitFor(() => {
+      expect(assetsStore.assets.length).toBe(40)
+    })
+    expect(container.querySelectorAll('.group-scroll').length).toBe(3)
+    expect(mockList.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('wraps date and size groups in per-group scroll containers with sentinels', async () => {
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(101, {
+          mime_type: 'image/jpeg',
+          size: 2_000_000_000,
+          created_at: '2026-01-15T00:00:00Z',
+        }),
+        makeAsset(102, {
+          mime_type: 'image/jpeg',
+          size: 500_000,
+          created_at: '2026-02-15T00:00:00Z',
+        }),
+      ],
+      next_cursor: undefined,
+    })
+
+    const { container: dateContainer, unmount: unmountDate } = render(
+      AssetGrid,
+      { ...gridProps, sort: 'created_at' }
+    )
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(dateContainer.querySelectorAll('.group-scroll').length).toBe(2)
+    })
+    expect(dateContainer.querySelectorAll('.grid-sentinel')).toHaveLength(2)
+    unmountDate()
+
+    const { container: sizeContainer } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'size',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(sizeContainer.querySelectorAll('.group-scroll').length).toBe(2)
+    })
+    expect(sizeContainer.querySelectorAll('.grid-sentinel')).toHaveLength(2)
+  })
+
+  it('keeps table mode on a single main-scroll sentinel without group scrolls', async () => {
+    const observers = installIntersectionObserverMock()
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(201, { mime_type: 'image/jpeg' }),
+        makeAsset(202, { mime_type: 'video/mp4' }),
+      ],
+      next_cursor: undefined,
+    })
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      gridMode: 'table',
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
       expect(container.querySelector('.grid-sentinel')).toBeTruthy()
     })
+    expect(container.querySelectorAll('.group-scroll')).toHaveLength(0)
     expect(container.querySelectorAll('.grid-sentinel')).toHaveLength(1)
+
+    const active = observers.filter((o) => o.el != null)
+    expect(active.length).toBeGreaterThanOrEqual(1)
+    // Table mode observes against the main library scroll element (or null),
+    // never a .group-scroll root.
+    for (const obs of active) {
+      if (obs.root instanceof Element) {
+        expect(obs.root.classList.contains('group-scroll')).toBe(false)
+      }
+    }
   })
 })
