@@ -168,9 +168,9 @@
   })
 
   $effect(() => {
-    if (selectionStore.selectedIds.size > 0) {
+    if (selectionStore.effectiveCount > 0) {
       statusBarStore.slot1 = m.selected_assets({
-        count: selectionStore.selectedIds.size,
+        count: selectionStore.effectiveCount,
       })
     } else {
       statusBarStore.slot1 = m.assets_count({

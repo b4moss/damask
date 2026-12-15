@@ -72,6 +72,7 @@ describe('selectionStore — match all', () => {
     expect(selectionStore.matchAll).toBe(false)
     expect(selectionStore.matchingTotal).toBeNull()
     expect(selectionStore.matchFilter).toBeNull()
+    expect(selectionStore.selectedIds.size).toBe(0)
   })
 
   it('syncMatchFilter keeps match-all when filters are unchanged', () => {

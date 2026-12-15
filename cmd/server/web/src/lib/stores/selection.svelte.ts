@@ -118,10 +118,16 @@ export const selectionStore = {
     clearMatchAllState()
   },
 
-  /** Clear match-all when the active library filter diverges from the snapshot. */
+  /**
+   * When match-all is active and the library filter changes, clear the entire
+   * selection (not just the match-all flag) so bulk actions cannot target a
+   * stale page selection under a different query.
+   */
   syncMatchFilter(current: AssetMatchFilter) {
     if (!matchAll || !matchFilter) return
     if (!matchFiltersEqual(matchFilter, current)) {
+      selectedIds = new Set()
+      lastSelectedIndex = -1
       clearMatchAllState()
     }
   },
