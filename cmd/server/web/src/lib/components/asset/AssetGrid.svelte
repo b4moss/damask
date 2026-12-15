@@ -132,39 +132,54 @@
     return []
   })
 
-  // Last non-empty mimetype group index — sentinel must sit here, not on the
-  // final CATEGORY_ORDER entry (which may be empty and never rendered).
-  const lastNonEmptyCategoryIndex = $derived.by(() => {
-    if (sort !== 'mimetype') return -1
-    let last = -1
-    for (let i = 0; i < CATEGORY_ORDER.length; i++) {
-      if ((assetsByCategory[CATEGORY_ORDER[i]] ?? []).length > 0) last = i
-    }
-    return last
-  })
-
   $effect(() => {
-    // Re-create the observer after every successful page load (resetDone), not
+    // Re-create observers after every successful page load (resetDone), not
     // only list resets. IntersectionObserver only notifies on intersection
     // *transitions*; after an append the sentinel often stays intersecting, so
     // without re-arming, paging stops around page 2 (~40 items at limit 20).
     void assetsStore.resetDone
-    if (!sentinel) return
-    const el = sentinel
-    const observer = new IntersectionObserver(
-      async (entries) => {
-        if (
-          entries[0].isIntersecting &&
-          assetsStore.nextCursor &&
-          !assetsStore.loading
-        ) {
-          await assetsStore.load()
-        }
-      },
-      { root: mainEl ?? null, rootMargin: '200px' }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
+    void displayAssets
+    void sort
+    void gridMode
+
+    const observers: IntersectionObserver[] = []
+    const onIntersect: IntersectionObserverCallback = async (entries) => {
+      if (
+        entries[0]?.isIntersecting &&
+        assetsStore.nextCursor &&
+        !assetsStore.loading
+      ) {
+        await assetsStore.load()
+      }
+    }
+
+    // Grouped views: one sentinel per group, rooted on that group's scroll box.
+    const groupScrolls =
+      mainEl?.querySelectorAll<HTMLElement>('.group-scroll') ?? []
+    if (groupScrolls.length > 0) {
+      for (const scrollEl of groupScrolls) {
+        const sentinelEl = scrollEl.querySelector('.grid-sentinel')
+        if (!sentinelEl) continue
+        const observer = new IntersectionObserver(onIntersect, {
+          root: scrollEl,
+          rootMargin: '200px',
+        })
+        observer.observe(sentinelEl)
+        observers.push(observer)
+      }
+    } else if (sentinel) {
+      // Ungrouped card grid / table: single sentinel against the main scroller.
+      const observer = new IntersectionObserver(onIntersect, {
+        root: mainEl ?? null,
+        rootMargin: '200px',
+      })
+      observer.observe(sentinel)
+      observers.push(observer)
+    }
+
+    return () => {
+      for (const observer of observers) observer.disconnect()
+    }
   })
 
   $effect(() => {
@@ -273,6 +288,12 @@
       {#if withSentinel}
         <div class="grid-sentinel opacity-0" bind:this={sentinel}>&nbsp;</div>
       {/if}
+    </div>
+  {/snippet}
+
+  {#snippet groupedCardGrid(assets: readonly Asset[])}
+    <div class="group-scroll overflow-y-auto" style="max-height: 60vh">
+      {@render assetCardGrid(assets, true)}
     </div>
   {/snippet}
 
@@ -419,7 +440,7 @@
       {/if}
     </div>
   {:else if sort === 'mimetype'}
-    {#each CATEGORY_ORDER as cat, catIndex}
+    {#each CATEGORY_ORDER as cat}
       {@const group = assetsByCategory[cat] ?? []}
       {#if group.length > 0}
         <div class="mb-10">
@@ -439,7 +460,7 @@
               >{group.length}</span
             >
           </div>
-          {@render assetCardGrid(group, catIndex === lastNonEmptyCategoryIndex)}
+          {@render groupedCardGrid(group)}
         </div>
       {/if}
     {/each}
@@ -456,7 +477,7 @@
       {/if}
     </div>
   {:else if sort === 'created_at'}
-    {#each assetsByMonth as group, groupIndex}
+    {#each assetsByMonth as group}
       <div class="mb-10">
         <div
           class="sticky top-[-25px] z-10 flex items-center gap-3 bg-[var(--bg-app)] p-2"
@@ -468,10 +489,7 @@
             >{group.assets.length}</span
           >
         </div>
-        {@render assetCardGrid(
-          group.assets,
-          groupIndex >= assetsByMonth.length - 1
-        )}
+        {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
     <div class="flex justify-center py-6">
@@ -480,7 +498,7 @@
       {/if}
     </div>
   {:else}
-    {#each assetsBySize as group, groupIndex}
+    {#each assetsBySize as group}
       <div class="mb-10">
         <div
           class="sticky top-[-25px] z-10 flex items-center gap-3 bg-[var(--bg-app)] p-2"
@@ -492,10 +510,7 @@
             >{group.assets.length}</span
           >
         </div>
-        {@render assetCardGrid(
-          group.assets,
-          groupIndex >= assetsBySize.length - 1
-        )}
+        {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
     <div class="flex justify-center py-6">
