@@ -205,3 +205,65 @@ describe('AssetBulkActionBar — Folder', () => {
     })
   })
 })
+
+describe('AssetBulkActionBar — match-all delete confirmation', () => {
+  beforeEach(() => {
+    authStore.login(user, makeWorkspace(), 'owner')
+    vi.spyOn(assetApi, 'bulkDelete').mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    authStore.logout()
+    vi.restoreAllMocks()
+  })
+
+  it('shows the matching count in the delete confirmation dialog', async () => {
+    render(AssetBulkActionBar, {
+      selectedIds: new Set(['a1', 'a2']),
+      projects,
+      folders,
+      activeProjectId: 'proj-1',
+      matchAll: true,
+      matchingTotal: 42,
+      matchFilter: { q: 'promo' },
+      ondone: vi.fn(),
+      onclear: vi.fn(),
+    })
+
+    await fireEvent.click(screen.getByTitle(/bulk delete/i))
+
+    expect(
+      await screen.findByRole('heading', { name: /delete 42 assets/i })
+    ).toBeInTheDocument()
+    expect(screen.getByText(/cannot be undone/i)).toBeInTheDocument()
+    expect(assetApi.bulkDelete).not.toHaveBeenCalled()
+  })
+
+  it('requires confirmation before deleting all matching assets', async () => {
+    const ondone = vi.fn()
+    render(AssetBulkActionBar, {
+      selectedIds: new Set(['a1', 'a2']),
+      projects,
+      folders,
+      activeProjectId: 'proj-1',
+      matchAll: true,
+      matchingTotal: 42,
+      matchFilter: { q: 'promo', tags: ['summer'] },
+      ondone,
+      onclear: vi.fn(),
+    })
+
+    await fireEvent.click(screen.getByTitle(/bulk delete/i))
+    await fireEvent.click(
+      await screen.findByRole('button', { name: /delete permanently/i })
+    )
+
+    await waitFor(() => {
+      expect(assetApi.bulkDelete).toHaveBeenCalledTimes(1)
+      expect(assetApi.bulkDelete).toHaveBeenCalledWith({
+        match: { q: 'promo', tags: ['summer'] },
+      })
+      expect(ondone).toHaveBeenCalled()
+    })
+  })
+})
