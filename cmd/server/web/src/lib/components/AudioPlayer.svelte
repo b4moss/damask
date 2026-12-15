@@ -241,7 +241,7 @@
       <img
         src={thumbUrl}
         alt=""
-        class="asset-splash pointer-events-none h-24 w-full object-cover dark:invert"
+        class="asset-splash pointer-events-none h-24 w-full object-fill dark:invert"
         style={`--progress: ${duration ? currentTime / duration : 0}`}
         loading="lazy"
       />
