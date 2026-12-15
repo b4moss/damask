@@ -58,13 +58,14 @@ func (s *JobServer) jobVariantThumbnail(ctx context.Context, job dbgen.Job) erro
 		return queue.Permanent(fmt.Errorf("variant %s not found in workspace %s", p.VariantID, job.WorkspaceID))
 	}
 
-	thumbData, thumbExt, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
+	thumbData, thumbExt, peaks, err := s.tmb.GenerateThumbnailData(ctx, s.storage, p.MimeType, p.StorageKey)
 	if err != nil {
 		if markErr := s.markVariantNoPreview(ctx, p.VariantID); markErr != nil {
 			return fmt.Errorf("mark variant no preview: %w", markErr)
 		}
 		return queue.Permanent(fmt.Errorf("generate thumbnail: %w", err))
 	}
+	_ = peaks // stored in the implementation commit
 	if thumbData == nil {
 		return s.markVariantNoPreview(ctx, p.VariantID)
 	}

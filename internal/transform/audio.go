@@ -56,12 +56,12 @@ var audioCodecs = map[string]audioCodec{
 	audioFormatWAV:  {codec: "pcm_s16le", ext: ".wav", mimeType: audioMimeWAV, lossless: true},
 }
 
-func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType string) ([]byte, string, error) {
+func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType string) (AudioWaveformResult, error) {
 	ext := MimeToExt(mimeType)
 
 	tmpPath, cleanup, err := writeToTempFile(ctx, src, ext)
 	if err != nil {
-		return nil, "", fmt.Errorf("temp file: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("temp file: %w", err)
 	}
 	defer cleanup()
 
@@ -70,7 +70,7 @@ func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType
 	output := tmpPath + "_thumb" + ".png"
 
 	if !t.ffmpeg.available() {
-		return nil, "", errFFmpegUnavailable(t.ffmpeg.configuredPath)
+		return AudioWaveformResult{}, errFFmpegUnavailable(t.ffmpeg.configuredPath)
 	}
 	cmd := t.ffmpeg.commandFFmpeg(ctx,
 		"-i",
@@ -86,20 +86,25 @@ func (t *transformer) AudioWaveform(ctx context.Context, src io.Reader, mimeType
 	cmd.Stderr = &stderr
 
 	if err = cmd.Run(); err != nil {
-		return nil, "", fmt.Errorf("ffmpeg failed: %w — stderr: %s", err, stderr.String())
+		return AudioWaveformResult{}, fmt.Errorf("ffmpeg failed: %w — stderr: %s", err, stderr.String())
 	}
 
 	f, err := os.Open(output)
 	if err != nil {
-		return nil, "", fmt.Errorf("open thumb: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("open thumb: %w", err)
 	}
 	defer f.Close()
 	thumbData, err := io.ReadAll(f)
 	if err != nil {
-		return nil, "", fmt.Errorf("read thumb: %w", err)
+		return AudioWaveformResult{}, fmt.Errorf("read thumb: %w", err)
 	}
 
-	return thumbData, MimeImagePNG, nil
+	// Peaks are intentionally empty in the red TDD commit; filled in by the implementation.
+	return AudioWaveformResult{
+		PNG:         thumbData,
+		ContentType: MimeImagePNG,
+		Peaks:       nil,
+	}, nil
 }
 
 // ExtractAudio strips video streams from srcPath and writes the audio stream to dstPath.

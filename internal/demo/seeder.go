@@ -613,7 +613,8 @@ func (s *Seeder) seedAssets(ctx context.Context, d *ids) error {
 		}
 
 		// Generate thumbnail synchronously
-		thumbData, thumbExt, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
+		thumbData, thumbExt, peaks, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
+		_ = peaks
 		if tErr == nil && thumbData != nil {
 			thumbKey := fmt.Sprintf("demo/%s/%s/versions/%s/thumb%s", d.workspaceID, assetID, versionID, thumbExt)
 			if putErr := s.storage.Put(ctx, thumbKey, bytes.NewReader(thumbData)); putErr == nil {
@@ -730,7 +731,8 @@ func (s *Seeder) addVersion(
 	}
 
 	// Generate thumbnail synchronously
-	thumbData, thumbExt, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
+	thumbData, thumbExt, peaks, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
+	_ = peaks
 	if tErr == nil && thumbData != nil {
 		thumbKey := fmt.Sprintf("demo/%s/%s/versions/%s/thumb%s", d.workspaceID, assetID, versionID, thumbExt)
 		if putErr := s.storage.Put(ctx, thumbKey, bytes.NewReader(thumbData)); putErr == nil {

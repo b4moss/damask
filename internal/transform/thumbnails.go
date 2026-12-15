@@ -20,7 +20,7 @@ type Thumbnailer interface {
 		ctx context.Context,
 		storage storage.Storage,
 		mimeType, storageKey string,
-	) (data []byte, ext string, err error)
+	) (data []byte, ext string, peaks []float64, err error)
 }
 
 func NewThumbnailer(transformer Transformer) Thumbnailer {
@@ -32,21 +32,22 @@ type thumbnailer struct {
 }
 
 // generateThumbnailData produces thumbnail bytes and a file extension for any
-// supported MIME type. It returns (nil, "", nil) for types that are unsupported
+// supported MIME type. It returns (nil, "", nil, nil) for types that are unsupported
 // or skipped (e.g. video when ffmpeg is unavailable) — callers should no-op.
+// For audio, peaks holds normalized amplitude buckets for the interactive player.
 func (t *thumbnailer) GenerateThumbnailData(
 	ctx context.Context,
 	storage storage.Storage,
 	mimeType, storageKey string,
-) (data []byte, ext string, err error) {
+) (data []byte, ext string, peaks []float64, err error) {
 	if !isSupportedThumbnailMime(mimeType) {
 		slog.DebugContext(ctx, "thumbnail: unsupported MIME type, skipping", "mime_type", mimeType)
-		return nil, "", nil
+		return nil, "", nil, nil
 	}
 
 	rc, err := storage.Get(ctx, storageKey)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
 	defer rc.Close()
 
@@ -59,25 +60,31 @@ func (t *thumbnailer) GenerateThumbnailData(
 				"storage_key",
 				storageKey,
 			)
-			return t.ThumbnailFromImage(rc)
+			data, ext, err = t.ThumbnailFromImage(rc)
+			return data, ext, nil, err
 		}
-		return t.ThumbnailFromVideo(ctx, rc, mimeType)
+		data, ext, err = t.ThumbnailFromVideo(ctx, rc, mimeType)
+		return data, ext, nil, err
 
 	case NeedsMagickRaster(mimeType):
-		return t.ThumbnailFromMagickRaster(ctx, rc, mimeType)
+		data, ext, err = t.ThumbnailFromMagickRaster(ctx, rc, mimeType)
+		return data, ext, nil, err
 
 	case IsImageMime(mimeType):
-		return t.ThumbnailFromImage(rc)
+		data, ext, err = t.ThumbnailFromImage(rc)
+		return data, ext, nil, err
 
 	case IsVideoMime(mimeType):
 		if !t.transformer.FFmpegAvailable() {
 			slog.DebugContext(ctx, "thumbnail: ffmpeg not available, skipping video", "storage_key", storageKey)
-			return nil, "", nil
+			return nil, "", nil, nil
 		}
-		return t.ThumbnailFromVideo(ctx, rc, mimeType)
+		data, ext, err = t.ThumbnailFromVideo(ctx, rc, mimeType)
+		return data, ext, nil, err
 
 	case IsPdfMime(mimeType):
-		return t.ThumbnailFromPDF(ctx, rc, mimeType)
+		data, ext, err = t.ThumbnailFromPDF(ctx, rc, mimeType)
+		return data, ext, nil, err
 
 	case IsAudioMime(mimeType):
 		return t.ThumbnailFromAudio(ctx, rc, mimeType)
@@ -85,7 +92,7 @@ func (t *thumbnailer) GenerateThumbnailData(
 	case IsDocumentMime(mimeType):
 		if !t.transformer.LibreOfficeAvailable() {
 			slog.DebugContext(ctx, "thumbnail: soffice not available, skipping document", "storage_key", storageKey)
-			return nil, "", nil
+			return nil, "", nil, nil
 		}
 		docData, docExt, docErr := t.ThumbnailFromDocument(ctx, rc, mimeType)
 		if docErr != nil {
@@ -97,15 +104,17 @@ func (t *thumbnailer) GenerateThumbnailData(
 				"error",
 				docErr,
 			)
-			return nil, "", nil
+			return nil, "", nil, nil
 		}
-		return docData, docExt, nil
+		return docData, docExt, nil, nil
 
 	case IsTextMime(mimeType):
-		return t.ThumbnailFromText(ctx, rc, mimeType)
+		data, ext, err = t.ThumbnailFromText(ctx, rc, mimeType)
+		return data, ext, nil, err
 
 	default: // IsFontMime(mimeType), guaranteed by isSupportedThumbnailMime above
-		return t.ThumbnailFromFontFile(ctx, rc, mimeType, storageKey)
+		data, ext, err = t.ThumbnailFromFontFile(ctx, rc, mimeType, storageKey)
+		return data, ext, nil, err
 	}
 }
 
@@ -237,14 +246,14 @@ func (t *thumbnailer) ThumbnailFromAudio(
 	ctx context.Context,
 	rc io.ReadCloser,
 	mimeType string,
-) ([]byte, string, error) {
-	data, contentType, err := t.transformer.AudioWaveform(ctx, rc, mimeType)
+) ([]byte, string, []float64, error) {
+	result, err := t.transformer.AudioWaveform(ctx, rc, mimeType)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	if len(data) == 0 {
+	if len(result.PNG) == 0 {
 		slog.WarnContext(ctx, "thumbnail: empty waveform for audio", "mime_type", mimeType)
-		return nil, "", nil
+		return nil, "", nil, nil
 	}
-	return data, MimeToExt(contentType), nil
+	return result.PNG, MimeToExt(result.ContentType), result.Peaks, nil
 }

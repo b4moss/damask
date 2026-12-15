@@ -6,6 +6,9 @@ RETURNING *;
 -- name: SetVariantThumbnail :exec
 UPDATE variants SET thumbnail_key = ?, thumbnail_content_type = ? WHERE id = ?;
 
+-- name: SetVariantWaveformPeaks :exec
+UPDATE variants SET waveform_peaks_key = ? WHERE id = ?;
+
 -- name: GetVariantByID :one
 SELECT * FROM variants WHERE id = ? AND workspace_id = ?;
 
