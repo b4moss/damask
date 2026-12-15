@@ -157,7 +157,17 @@
     currentTime = next
   }
 
+  function isNativeControlTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false
+    if (target.isContentEditable) return true
+    const tag = target.tagName
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA'
+  }
+
   function onKeyDown(e: KeyboardEvent) {
+    // Let volume sliders and other inputs keep their native arrow/space behaviour.
+    if (isNativeControlTarget(e.target)) return
+
     if (e.key === ' ' || e.code === 'Space') {
       e.preventDefault()
       e.stopPropagation()
@@ -207,7 +217,7 @@
 >
   <button
     type="button"
-    class="waveform-shell relative w-full overflow-hidden rounded-lg border-0 bg-slate-100 p-0 text-left dark:bg-slate-800"
+    class="waveform-shell relative w-full overflow-hidden rounded-lg border-0 bg-white p-0 text-left dark:bg-slate-900"
     data-testid={havePeaks ? 'audio-waveform' : 'audio-waveform-fallback'}
     aria-label="Seek in audio waveform"
     onclick={onWaveformClick}
@@ -215,15 +225,18 @@
     {#if havePeaks}
       <canvas bind:this={canvasEl} class="pointer-events-none block h-24 w-full"></canvas>
     {:else}
+      <!-- Black showwavespic PNG: keep as-is on light backgrounds; invert only in dark mode. -->
       <img
         src={thumbUrl}
         alt=""
-        class="asset-splash pointer-events-none h-24 w-full object-cover invert"
+        class="asset-splash pointer-events-none h-24 w-full object-contain dark:invert"
         style={`--progress: ${duration ? currentTime / duration : 0}`}
         loading="lazy"
       />
       {#if peaksLoading}
-        <div class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
+        <div
+          class="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500 dark:text-slate-400"
+        >
           Loading waveform…
         </div>
       {/if}
@@ -244,7 +257,9 @@
       {/if}
     </button>
 
-    <div class="flex min-w-[5.5rem] items-center gap-1 font-mono text-xs text-slate-200">
+    <div
+      class="flex min-w-[5.5rem] items-center gap-1 font-mono text-xs text-slate-700 dark:text-slate-200"
+    >
       <span data-testid="audio-current-time">{formatTime(currentTime)}</span>
       <span>/</span>
       <span data-testid="audio-duration">{formatTime(duration)}</span>
@@ -253,7 +268,7 @@
     <div class="ml-auto flex items-center gap-2">
       <button
         type="button"
-        class="inline-flex h-8 w-8 items-center justify-center text-slate-200"
+        class="inline-flex h-8 w-8 items-center justify-center text-slate-700 dark:text-slate-200"
         aria-label={muted || volume === 0 ? 'Unmute' : 'Mute'}
         onclick={toggleMute}
       >

@@ -71,8 +71,9 @@ func sendFileStream(
 			c.Set("Content-Length", strconv.FormatInt(length, 10))
 			return c.SendStream(io.NopCloser(io.LimitReader(rc, length)))
 		case rangeUnsatisfiable:
-			// Intentionally incomplete in the red TDD commit — still falls through to 200.
-			_ = status
+			_ = rc.Close()
+			c.Set("Content-Range", fmt.Sprintf("bytes */%d", size))
+			return errRes(c, fiber.StatusRequestedRangeNotSatisfiable, "range not satisfiable")
 		}
 		c.Set("Content-Length", strconv.FormatInt(size, 10))
 	}
