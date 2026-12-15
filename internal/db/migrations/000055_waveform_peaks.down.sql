@@ -1,1 +1,2 @@
--- SQLite DROP COLUMN support varies; this migration is intentionally a no-op on downgrade.
+ALTER TABLE asset_versions DROP COLUMN waveform_peaks_key;
+ALTER TABLE variants DROP COLUMN waveform_peaks_key;
