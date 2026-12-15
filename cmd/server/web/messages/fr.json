@@ -27,6 +27,7 @@
   "added_to_collection": "Ajouté à la collection",
   "address_copied": "Adresse d'ingestion copiée",
   "ai_cannot_reload": "Impossible de rafraîchir la liste des modèles. Utilisation des valeurs par défaut.",
+  "ai_models_fetch_failed": "Impossible de charger les modèles pour ce fournisseur : {reason}",
   "ai_model": "Modèle",
   "ai_provider": "Fournisseur",
   "all": "Tous",

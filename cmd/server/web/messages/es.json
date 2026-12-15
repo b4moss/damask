@@ -27,6 +27,7 @@
   "added_to_collection": "Añadido a la colección",
   "address_copied": "Dirección de ingestión copiada",
   "ai_cannot_reload": "No se pudo actualizar la lista de modelos. Usando valores predeterminados.",
+  "ai_models_fetch_failed": "No se pudieron cargar los modelos de este proveedor: {reason}",
   "ai_model": "Modelo",
   "ai_provider": "Proveedor",
   "all": "Todos",
