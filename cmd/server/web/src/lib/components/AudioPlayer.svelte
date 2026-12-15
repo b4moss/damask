@@ -166,7 +166,19 @@
 
   function onKeyDown(e: KeyboardEvent) {
     // Let volume sliders and other inputs keep their native arrow/space behaviour.
-    if (isNativeControlTarget(e.target)) return
+    // Still stopPropagation so parent window handlers (share gallery, filmstrip)
+    // cannot preventDefault and steal the keys.
+    if (isNativeControlTarget(e.target)) {
+      if (
+        e.key === ' ' ||
+        e.code === 'Space' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight'
+      ) {
+        e.stopPropagation()
+      }
+      return
+    }
 
     if (e.key === ' ' || e.code === 'Space') {
       e.preventDefault()

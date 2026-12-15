@@ -130,13 +130,15 @@ describe('AudioPlayer', () => {
     volume.focus()
     // Bubble a keydown from the slider (as the browser does) without using
     // fireEvent's range-input value setter path.
-    volume.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'ArrowLeft',
-        bubbles: true,
-        cancelable: true,
-      })
-    )
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowLeft',
+      bubbles: true,
+      cancelable: true,
+    })
+    const stopPropagation = vi.spyOn(event, 'stopPropagation')
+    volume.dispatchEvent(event)
     expect(audio.currentTime).toBe(40)
+    // Parent pages (share gallery) listen on window and must not see these keys.
+    expect(stopPropagation).toHaveBeenCalled()
   })
 })
