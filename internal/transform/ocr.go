@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -28,11 +29,14 @@ func TesseractAvailable() bool {
 	return err == nil
 }
 
-// ListOCRLanguages returns the Tesseract language codes actually installed
-// on this host (e.g. "eng", "fra"), by parsing `tesseract --list-langs`.
-// The "osd" entry (orientation/script detection data, not a real language)
-// is filtered out.
-func ListOCRLanguages(ctx context.Context) ([]string, error) {
+// ocrLangCodePattern matches a single Tesseract language pack code
+// (e.g. "eng", "jpn_vert", "chi_sim"). Combinations use '+' between codes.
+var ocrLangCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// ListInstalledOCRLanguages returns the language packs reported by
+// `tesseract --list-langs`, excluding the "osd" entry. Unlike
+// ListOCRLanguages, this does not add combination values such as "jpn+eng".
+func ListInstalledOCRLanguages(ctx context.Context) ([]string, error) {
 	if !TesseractAvailable() {
 		return nil, errors.New("ocr: tesseract not available")
 	}
@@ -57,6 +61,78 @@ func ListOCRLanguages(ctx context.Context) ([]string, error) {
 	return langs, nil
 }
 
+// expandOCRLanguageOptions returns installed packs plus safe combinations
+// with English (e.g. "jpn+eng") when eng is installed. Combinations are only
+// built from installed pack codes joined with '+'.
+func expandOCRLanguageOptions(installed []string) []string {
+	set := make(map[string]bool, len(installed))
+	out := make([]string, 0, len(installed)*2)
+	for _, lang := range installed {
+		if set[lang] {
+			continue
+		}
+		set[lang] = true
+		out = append(out, lang)
+	}
+	if !set["eng"] {
+		return out
+	}
+	for _, lang := range installed {
+		if lang == "eng" {
+			continue
+		}
+		combo := lang + "+eng"
+		if set[combo] {
+			continue
+		}
+		set[combo] = true
+		out = append(out, combo)
+	}
+	return out
+}
+
+// ListOCRLanguages returns the Tesseract language codes actually installed
+// on this host (e.g. "eng", "fra"), plus selectable combinations with English
+// such as "jpn+eng" when both packs are present. The "osd" entry
+// (orientation/script detection data, not a real language) is filtered out.
+func ListOCRLanguages(ctx context.Context) ([]string, error) {
+	installed, err := ListInstalledOCRLanguages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return expandOCRLanguageOptions(installed), nil
+}
+
+// ValidateOCRLang checks that lang is empty (defaults to "eng") or a '+'
+// joined list of installed Tesseract language pack codes. It rejects arbitrary
+// strings so values passed to the tesseract CLI are never free-form user input.
+func ValidateOCRLang(lang string, installed []string) (string, error) {
+	lang = strings.TrimSpace(lang)
+	if lang == "" {
+		return "eng", nil
+	}
+	installedSet := make(map[string]bool, len(installed))
+	for _, code := range installed {
+		installedSet[code] = true
+	}
+	parts := strings.Split(lang, "+")
+	if len(parts) == 0 {
+		return "", fmt.Errorf("ocr: invalid language %q", lang)
+	}
+	normalized := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" || !ocrLangCodePattern.MatchString(part) {
+			return "", fmt.Errorf("ocr: invalid language %q", lang)
+		}
+		if !installedSet[part] {
+			return "", fmt.Errorf("ocr: unsupported language %q", lang)
+		}
+		normalized = append(normalized, part)
+	}
+	return strings.Join(normalized, "+"), nil
+}
+
 var SupportedOCRMIMEs = map[string]bool{
 	"image/bmp":   true,
 	MimeImageJPEG: true,
@@ -66,15 +142,22 @@ var SupportedOCRMIMEs = map[string]bool{
 }
 
 func RunOCR(ctx context.Context, imageData []byte, p OCRParams) (*OCRResult, error) {
-	if p.Lang == "" {
-		p.Lang = "eng"
-	}
 	if p.OutputFormat == "" {
 		p.OutputFormat = "txt"
 	}
 	if p.OutputFormat != "txt" && p.OutputFormat != "hocr" {
 		return nil, fmt.Errorf("ocr: unsupported output format %q", p.OutputFormat)
 	}
+
+	installed, err := ListInstalledOCRLanguages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resolvedLang, err := ValidateOCRLang(p.Lang, installed)
+	if err != nil {
+		return nil, err
+	}
+	p.Lang = resolvedLang
 
 	tmpIn, err := os.CreateTemp("", "damask-ocr-*")
 	if err != nil {
@@ -93,7 +176,7 @@ func RunOCR(ctx context.Context, imageData []byte, p OCRParams) (*OCRResult, err
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "tesseract", tmpIn.Name(), "stdout", "-l", p.Lang, p.OutputFormat) //nolint:gosec,golines // arguments should come from config or LookPath, not user input
+	cmd := exec.CommandContext(ctx, "tesseract", tmpIn.Name(), "stdout", "-l", p.Lang, p.OutputFormat) //nolint:gosec,golines // lang is validated against installed packs only
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
 	cmd.Stdout = &stdout

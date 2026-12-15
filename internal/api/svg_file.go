@@ -90,13 +90,17 @@ const (
 
 // parseBytesRange parses a single "bytes=start-end" Range header.
 // end is inclusive.
+//
+// Per RFC 9110, unknown range units and headers that cannot be parsed are
+// ignored (rangeNone → full 200). Syntactically valid but unsatisfiable
+// ranges (e.g. start past EOF, or end < start) return rangeUnsatisfiable (416).
 func parseBytesRange(header string, size int64) (start, end int64, status rangeStatus) {
 	header = strings.TrimSpace(header)
 	if header == "" || size <= 0 {
 		return 0, 0, rangeNone
 	}
 	if !strings.HasPrefix(header, "bytes=") {
-		return 0, 0, rangeUnsatisfiable
+		return 0, 0, rangeNone
 	}
 	spec := strings.TrimPrefix(header, "bytes=")
 	// Only the first range is supported.
@@ -105,14 +109,17 @@ func parseBytesRange(header string, size int64) (start, end int64, status rangeS
 	}
 	parts := strings.SplitN(spec, "-", 2)
 	if len(parts) != 2 {
-		return 0, 0, rangeUnsatisfiable
+		return 0, 0, rangeNone
 	}
 
 	end = size - 1
 	if parts[0] == "" {
 		// suffix form: bytes=-N
 		suffix, err := strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || suffix <= 0 {
+		if err != nil {
+			return 0, 0, rangeNone
+		}
+		if suffix <= 0 {
 			return 0, 0, rangeUnsatisfiable
 		}
 		if suffix > size {
@@ -123,14 +130,17 @@ func parseBytesRange(header string, size int64) (start, end int64, status rangeS
 
 	start, err := strconv.ParseInt(parts[0], 10, 64)
 	if err != nil || start < 0 {
-		return 0, 0, rangeUnsatisfiable
+		return 0, 0, rangeNone
 	}
 	if start >= size {
 		return 0, 0, rangeUnsatisfiable
 	}
 	if parts[1] != "" {
 		end, err = strconv.ParseInt(parts[1], 10, 64)
-		if err != nil || end < start {
+		if err != nil {
+			return 0, 0, rangeNone
+		}
+		if end < start {
 			return 0, 0, rangeUnsatisfiable
 		}
 		if end >= size {
