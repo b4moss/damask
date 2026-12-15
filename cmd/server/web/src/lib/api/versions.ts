@@ -63,9 +63,15 @@ export const versionApi = {
       method: 'DELETE',
     }),
 
-  /** GET /api/v1/assets/:id/versions/:vid/file — file URL for a specific version. */
-  fileUrl: (assetId: string, versionId: string): string =>
-    `${API_BASE}/api/v1/assets/${assetId}/versions/${versionId}/file`,
+  /** GET /api/v1/assets/:id/versions/:vid/file — preview URL or original with download=1. */
+  fileUrl: (
+    assetId: string,
+    versionId: string,
+    opts?: { download?: boolean }
+  ): string => {
+    const base = `${API_BASE}/api/v1/assets/${assetId}/versions/${versionId}/file`
+    return opts?.download ? `${base}?download=1` : base
+  },
 
   /** GET /api/v1/assets/:id/versions/:vid/thumb — thumbnail URL for a specific version. */
   thumbUrl: (assetId: string, versionId: string): string =>
