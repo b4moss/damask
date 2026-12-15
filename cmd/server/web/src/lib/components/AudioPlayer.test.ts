@@ -48,7 +48,9 @@ describe('AudioPlayer', () => {
   it('renders a waveform canvas when peaks are provided', () => {
     renderPlayer()
     expect(screen.getByTestId('audio-waveform')).toBeInTheDocument()
-    expect(screen.queryByTestId('audio-waveform-fallback')).not.toBeInTheDocument()
+    expect(
+      screen.queryByTestId('audio-waveform-fallback')
+    ).not.toBeInTheDocument()
   })
 
   it('falls back to the waveform PNG when peaks are missing', () => {
@@ -56,9 +58,30 @@ describe('AudioPlayer', () => {
     expect(screen.getByTestId('audio-waveform-fallback')).toBeInTheDocument()
   })
 
+  it('makes the fallback PNG theme-visible (no blanket invert)', () => {
+    renderPlayer({ peaks: null })
+    const img = screen
+      .getByTestId('audio-waveform-fallback')
+      .querySelector('img') as HTMLImageElement
+    expect(img.className.split(/\s+/)).not.toContain('invert')
+    expect(img.className).toMatch(/dark:invert/)
+  })
+
+  it('uses theme-aware colours for time and mute controls', () => {
+    renderPlayer()
+    const timeRow = screen.getByTestId('audio-current-time').parentElement
+    expect(timeRow?.className).toMatch(/text-slate-700/)
+    expect(timeRow?.className).toMatch(/dark:text-slate-200/)
+    const mute = screen.getByRole('button', { name: /mute/i })
+    expect(mute.className).toMatch(/text-slate-700/)
+    expect(mute.className).toMatch(/dark:text-slate-200/)
+  })
+
   it('toggles playback on Space when focused', async () => {
     const { container } = renderPlayer()
-    const root = container.querySelector('[data-testid="audio-player"]') as HTMLElement
+    const root = container.querySelector(
+      '[data-testid="audio-player"]'
+    ) as HTMLElement
     root.focus()
     const audio = container.querySelector('audio') as HTMLAudioElement
 
@@ -68,10 +91,16 @@ describe('AudioPlayer', () => {
 
   it('seeks backward and forward with arrow keys', async () => {
     const { container } = renderPlayer()
-    const root = container.querySelector('[data-testid="audio-player"]') as HTMLElement
+    const root = container.querySelector(
+      '[data-testid="audio-player"]'
+    ) as HTMLElement
     root.focus()
     const audio = container.querySelector('audio') as HTMLAudioElement
     Object.defineProperty(audio, 'duration', { configurable: true, value: 100 })
+    Object.defineProperty(audio, 'seekable', {
+      configurable: true,
+      value: { length: 1, start: () => 0, end: () => 100 },
+    })
     audio.currentTime = 40
 
     await fireEvent.keyDown(root, { key: 'ArrowLeft' })
@@ -80,5 +109,29 @@ describe('AudioPlayer', () => {
     audio.currentTime = 40
     await fireEvent.keyDown(root, { key: 'ArrowRight' })
     expect(audio.currentTime).toBeGreaterThan(40)
+  })
+
+  it('does not seek with arrows when the volume slider is focused', async () => {
+    const { container } = renderPlayer()
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'duration', { configurable: true, value: 100 })
+    Object.defineProperty(audio, 'seekable', {
+      configurable: true,
+      value: { length: 1, start: () => 0, end: () => 100 },
+    })
+    audio.currentTime = 40
+
+    const volume = screen.getByLabelText(/volume/i) as HTMLInputElement
+    volume.focus()
+    // Bubble a keydown from the slider (as the browser does) without using
+    // fireEvent's range-input value setter path.
+    volume.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowLeft',
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+    expect(audio.currentTime).toBe(40)
   })
 })

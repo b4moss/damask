@@ -58,7 +58,9 @@ func sendFileStream(
 	c.Set("Accept-Ranges", "bytes")
 
 	if size > 0 {
-		if start, end, ok := parseBytesRange(c.Get("Range"), size); ok {
+		start, end, status := parseBytesRange(c.Get("Range"), size)
+		switch status {
+		case rangeOK:
 			if _, err := io.CopyN(io.Discard, rc, start); err != nil {
 				_ = rc.Close()
 				return errRes(c, fiber.StatusRequestedRangeNotSatisfiable, "invalid range")
@@ -68,21 +70,32 @@ func sendFileStream(
 			c.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, size))
 			c.Set("Content-Length", strconv.FormatInt(length, 10))
 			return c.SendStream(io.NopCloser(io.LimitReader(rc, length)))
+		case rangeUnsatisfiable:
+			// Intentionally incomplete in the red TDD commit — still falls through to 200.
+			_ = status
 		}
 		c.Set("Content-Length", strconv.FormatInt(size, 10))
 	}
 	return c.SendStream(rc)
 }
 
+type rangeStatus int
+
+const (
+	rangeNone rangeStatus = iota
+	rangeOK
+	rangeUnsatisfiable
+)
+
 // parseBytesRange parses a single "bytes=start-end" Range header.
-// end is inclusive. ok is false when the header is absent or unusable.
-func parseBytesRange(header string, size int64) (start, end int64, ok bool) {
+// end is inclusive.
+func parseBytesRange(header string, size int64) (start, end int64, status rangeStatus) {
 	header = strings.TrimSpace(header)
 	if header == "" || size <= 0 {
-		return 0, 0, false
+		return 0, 0, rangeNone
 	}
 	if !strings.HasPrefix(header, "bytes=") {
-		return 0, 0, false
+		return 0, 0, rangeUnsatisfiable
 	}
 	spec := strings.TrimPrefix(header, "bytes=")
 	// Only the first range is supported.
@@ -91,7 +104,7 @@ func parseBytesRange(header string, size int64) (start, end int64, ok bool) {
 	}
 	parts := strings.SplitN(spec, "-", 2)
 	if len(parts) != 2 {
-		return 0, 0, false
+		return 0, 0, rangeUnsatisfiable
 	}
 
 	end = size - 1
@@ -99,26 +112,29 @@ func parseBytesRange(header string, size int64) (start, end int64, ok bool) {
 		// suffix form: bytes=-N
 		suffix, err := strconv.ParseInt(parts[1], 10, 64)
 		if err != nil || suffix <= 0 {
-			return 0, 0, false
+			return 0, 0, rangeUnsatisfiable
 		}
 		if suffix > size {
 			suffix = size
 		}
-		return size - suffix, end, true
+		return size - suffix, end, rangeOK
 	}
 
 	start, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || start < 0 || start >= size {
-		return 0, 0, false
+	if err != nil || start < 0 {
+		return 0, 0, rangeUnsatisfiable
+	}
+	if start >= size {
+		return 0, 0, rangeUnsatisfiable
 	}
 	if parts[1] != "" {
 		end, err = strconv.ParseInt(parts[1], 10, 64)
 		if err != nil || end < start {
-			return 0, 0, false
+			return 0, 0, rangeUnsatisfiable
 		}
 		if end >= size {
 			end = size - 1
 		}
 	}
-	return start, end, true
+	return start, end, rangeOK
 }

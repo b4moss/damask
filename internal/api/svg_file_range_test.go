@@ -4,27 +4,29 @@ import "testing"
 
 func TestParseBytesRange(t *testing.T) {
 	tests := []struct {
-		name      string
-		header    string
-		size      int64
-		wantStart int64
-		wantEnd   int64
-		wantOK    bool
+		name       string
+		header     string
+		size       int64
+		wantStart  int64
+		wantEnd    int64
+		wantStatus rangeStatus
 	}{
-		{name: "empty", header: "", size: 100, wantOK: false},
-		{name: "full open end", header: "bytes=0-", size: 100, wantStart: 0, wantEnd: 99, wantOK: true},
-		{name: "middle", header: "bytes=10-19", size: 100, wantStart: 10, wantEnd: 19, wantOK: true},
-		{name: "suffix", header: "bytes=-20", size: 100, wantStart: 80, wantEnd: 99, wantOK: true},
-		{name: "past end clamped", header: "bytes=90-200", size: 100, wantStart: 90, wantEnd: 99, wantOK: true},
-		{name: "start past size", header: "bytes=100-", size: 100, wantOK: false},
+		{name: "empty", header: "", size: 100, wantStatus: rangeNone},
+		{name: "full open end", header: "bytes=0-", size: 100, wantStart: 0, wantEnd: 99, wantStatus: rangeOK},
+		{name: "middle", header: "bytes=10-19", size: 100, wantStart: 10, wantEnd: 19, wantStatus: rangeOK},
+		{name: "suffix", header: "bytes=-20", size: 100, wantStart: 80, wantEnd: 99, wantStatus: rangeOK},
+		{name: "past end clamped", header: "bytes=90-200", size: 100, wantStart: 90, wantEnd: 99, wantStatus: rangeOK},
+		{name: "start past size", header: "bytes=100-", size: 100, wantStatus: rangeUnsatisfiable},
+		{name: "start far past size", header: "bytes=999-", size: 100, wantStatus: rangeUnsatisfiable},
+		{name: "start equals size with end", header: "bytes=100-150", size: 100, wantStatus: rangeUnsatisfiable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			start, end, ok := parseBytesRange(tt.header, tt.size)
-			if ok != tt.wantOK {
-				t.Fatalf("ok = %v, want %v", ok, tt.wantOK)
+			start, end, status := parseBytesRange(tt.header, tt.size)
+			if status != tt.wantStatus {
+				t.Fatalf("status = %v, want %v", status, tt.wantStatus)
 			}
-			if !tt.wantOK {
+			if tt.wantStatus != rangeOK {
 				return
 			}
 			if start != tt.wantStart || end != tt.wantEnd {
