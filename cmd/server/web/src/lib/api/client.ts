@@ -458,6 +458,10 @@ export const variantApi = {
   thumbUrl: (assetId: string, variantId: string): string =>
     `${API_BASE}/api/v1/assets/${assetId}/variants/${variantId}/thumb`,
 
+  /** GET /api/v1/assets/:id/variants/:vid/waveform — precomputed peaks for a variant. */
+  waveformUrl: (assetId: string, variantId: string): string =>
+    `${API_BASE}/api/v1/assets/${assetId}/variants/${variantId}/waveform`,
+
   /** GET /api/v1/assets/:id/preview — in-memory cached preview transform URL (query params: w, h, fit, format, q). */
   previewUrl: (
     assetId: string,

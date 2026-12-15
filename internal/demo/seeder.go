@@ -614,7 +614,6 @@ func (s *Seeder) seedAssets(ctx context.Context, d *ids) error {
 
 		// Generate thumbnail synchronously
 		thumbData, thumbExt, peaks, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
-		_ = peaks
 		if tErr == nil && thumbData != nil {
 			thumbKey := fmt.Sprintf("demo/%s/%s/versions/%s/thumb%s", d.workspaceID, assetID, versionID, thumbExt)
 			if putErr := s.storage.Put(ctx, thumbKey, bytes.NewReader(thumbData)); putErr == nil {
@@ -622,6 +621,14 @@ func (s *Seeder) seedAssets(ctx context.Context, d *ids) error {
 				s.db.ExecContext(ctx, `UPDATE assets SET thumbnail_key = ? WHERE id = ?`, thumbKey, assetID)
 			} else {
 				slog.WarnContext(ctx, "demo: store thumbnail failed", "name", sp.entry.Name, "error", putErr)
+			}
+			if len(peaks) > 0 {
+				if raw, encErr := transform.EncodeWaveformPeaksJSON(peaks); encErr == nil {
+					peaksKey := fmt.Sprintf("demo/%s/%s/versions/%s/waveform.peaks.json", d.workspaceID, assetID, versionID)
+					if putErr := s.storage.Put(ctx, peaksKey, bytes.NewReader(raw)); putErr == nil {
+						s.db.ExecContext(ctx, `UPDATE asset_versions SET waveform_peaks_key = ? WHERE id = ?`, peaksKey, versionID)
+					}
+				}
 			}
 		} else {
 			slog.WarnContext(ctx, "demo: thumbnail generation failed", "name", sp.entry.Name, "error", tErr)
@@ -732,12 +739,19 @@ func (s *Seeder) addVersion(
 
 	// Generate thumbnail synchronously
 	thumbData, thumbExt, peaks, tErr := s.tmb.GenerateThumbnailData(ctx, s.storage, sp.entry.Mime, storageKey)
-	_ = peaks
 	if tErr == nil && thumbData != nil {
 		thumbKey := fmt.Sprintf("demo/%s/%s/versions/%s/thumb%s", d.workspaceID, assetID, versionID, thumbExt)
 		if putErr := s.storage.Put(ctx, thumbKey, bytes.NewReader(thumbData)); putErr == nil {
 			s.db.ExecContext(ctx, `UPDATE asset_versions SET thumbnail_key = ? WHERE id = ?`, thumbKey, versionID)
 			s.db.ExecContext(ctx, `UPDATE assets SET thumbnail_key = ? WHERE id = ?`, thumbKey, assetID)
+		}
+		if len(peaks) > 0 {
+			if raw, encErr := transform.EncodeWaveformPeaksJSON(peaks); encErr == nil {
+				peaksKey := fmt.Sprintf("demo/%s/%s/versions/%s/waveform.peaks.json", d.workspaceID, assetID, versionID)
+				if putErr := s.storage.Put(ctx, peaksKey, bytes.NewReader(raw)); putErr == nil {
+					s.db.ExecContext(ctx, `UPDATE asset_versions SET waveform_peaks_key = ? WHERE id = ?`, peaksKey, versionID)
+				}
+			}
 		}
 	}
 

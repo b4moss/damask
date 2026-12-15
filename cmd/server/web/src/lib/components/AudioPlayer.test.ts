@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
 import AudioPlayer from './AudioPlayer.svelte'
 
 function renderPlayer(
@@ -21,6 +21,20 @@ function renderPlayer(
     ...props,
   })
 }
+
+beforeEach(() => {
+  // jsdom's HTMLMediaElement stubs lack play/pause; provide minimal ones.
+  Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockResolvedValue(undefined),
+  })
+  Object.defineProperty(HTMLMediaElement.prototype, 'pause', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  })
+})
 
 describe('AudioPlayer', () => {
   it('renders play/pause control, time display, and volume control', () => {
@@ -47,11 +61,9 @@ describe('AudioPlayer', () => {
     const root = container.querySelector('[data-testid="audio-player"]') as HTMLElement
     root.focus()
     const audio = container.querySelector('audio') as HTMLAudioElement
-    const playSpy = vi.spyOn(audio, 'play').mockResolvedValue()
-    vi.spyOn(audio, 'pause').mockImplementation(() => {})
 
     await fireEvent.keyDown(root, { key: ' ' })
-    expect(playSpy).toHaveBeenCalled()
+    expect(audio.play).toHaveBeenCalled()
   })
 
   it('seeks backward and forward with arrow keys', async () => {

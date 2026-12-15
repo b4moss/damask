@@ -23,6 +23,11 @@ func TestDownsamplePeaks_BucketsMaxAbs(t *testing.T) {
 			t.Errorf("peaks[%d] = %v, want %v (got=%v)", i, got[i], want[i], got)
 		}
 	}
+
+	norm := NormalizePeaks(got)
+	if math.Abs(norm[0]-1) > 1e-9 {
+		t.Fatalf("normalized max = %v, want 1", norm[0])
+	}
 }
 
 func TestDownsamplePeaks_Empty(t *testing.T) {

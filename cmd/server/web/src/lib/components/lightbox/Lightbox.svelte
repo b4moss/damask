@@ -143,6 +143,13 @@
         : assetApi.fileUrl(asset.id)
       : ''
   )
+  const previewPeaksUrl = $derived(
+    asset && previewCategory === 'audio'
+      ? selectedVariant
+        ? variantApi.waveformUrl(asset.id, selectedVariant.id)
+        : assetApi.waveformUrl(asset.id)
+      : null
+  )
 
   let assetDetail = $state<Asset | null>(null)
 
@@ -302,6 +309,7 @@
     {previewCategory}
     {previewThumbUrl}
     {previewFileUrl}
+    peaksUrl={previewPeaksUrl}
     {selectedTool}
     {reuseParams}
     {reuseNonce}
@@ -354,6 +362,7 @@
           category={previewCategory}
           thumbUrl={previewThumbUrl}
           assetUrl={previewFileUrl}
+          peaksUrl={previewPeaksUrl}
         />
       </div>
     </div>

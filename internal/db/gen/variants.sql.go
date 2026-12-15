@@ -351,7 +351,8 @@ SET storage_key = '',
     size = NULL,
     status = 'pending',
     thumbnail_key = NULL,
-    thumbnail_content_type = 'image/jpeg'
+    thumbnail_content_type = 'image/jpeg',
+    waveform_peaks_key = NULL
 WHERE id = ? AND workspace_id = ?
 `
 

@@ -61,7 +61,6 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 		}
 		return queue.Permanent(fmt.Errorf("generate thumbnail: %w", err))
 	}
-	_ = peaks // stored in the implementation commit
 	if thumbData == nil {
 		slog.DebugContext(ctx, "generate thumbnail: unsupported file", "format", p.MimeType, "storedKey", p.StorageKey)
 		return s.markVersionNoPreview(ctx, p)
@@ -86,6 +85,8 @@ func (s *JobServer) jobVersionThumbnail(ctx context.Context, job dbgen.Job) erro
 	}); err != nil {
 		return fmt.Errorf("set version thumbnail: %w", err)
 	}
+
+	s.storeVersionWaveformPeaks(ctx, p.WorkspaceID, p.AssetID, p.VersionID, peaks)
 
 	// Compute perceptual hash for image assets (non-fatal).
 	if transform.IsImageMime(p.MimeType) && !transform.NeedsMagickRaster(p.MimeType) {

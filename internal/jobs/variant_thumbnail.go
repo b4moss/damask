@@ -65,7 +65,6 @@ func (s *JobServer) jobVariantThumbnail(ctx context.Context, job dbgen.Job) erro
 		}
 		return queue.Permanent(fmt.Errorf("generate thumbnail: %w", err))
 	}
-	_ = peaks // stored in the implementation commit
 	if thumbData == nil {
 		return s.markVariantNoPreview(ctx, p.VariantID)
 	}
@@ -87,6 +86,8 @@ func (s *JobServer) jobVariantThumbnail(ctx context.Context, job dbgen.Job) erro
 	}); e != nil {
 		return fmt.Errorf("set variant thumbnail: %w", e)
 	}
+
+	s.storeVariantWaveformPeaks(ctx, p.WorkspaceID, p.AssetID, p.VariantID, peaks)
 
 	return nil
 }
