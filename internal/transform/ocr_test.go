@@ -178,6 +178,45 @@ func TestRunOCRJapaneseRecognizesExpectedString(t *testing.T) {
 	}
 }
 
+func TestValidateOCRLang(t *testing.T) {
+	installed := []string{"eng", "jpn", "jpn_vert"}
+
+	got, err := ValidateOCRLang("jpn+eng", installed)
+	if err != nil {
+		t.Fatalf("jpn+eng: %v", err)
+	}
+	if got != "jpn+eng" {
+		t.Fatalf("got %q", got)
+	}
+
+	got, err = ValidateOCRLang("", installed)
+	if err != nil {
+		t.Fatalf("empty: %v", err)
+	}
+	if got != "eng" {
+		t.Fatalf("empty default: got %q", got)
+	}
+
+	for _, lang := range []string{"unknown", "eng+unknown", "jpn+", "+eng", "eng;rm", "ENG"} {
+		if _, err := ValidateOCRLang(lang, installed); err == nil {
+			t.Fatalf("expected error for %q", lang)
+		}
+	}
+}
+
+func TestExpandOCRLanguageOptionsAddsEngCombinations(t *testing.T) {
+	got := expandOCRLanguageOptions([]string{"eng", "jpn", "jpn_vert"})
+	set := make(map[string]bool, len(got))
+	for _, lang := range got {
+		set[lang] = true
+	}
+	for _, want := range []string{"eng", "jpn", "jpn_vert", "jpn+eng", "jpn_vert+eng"} {
+		if !set[want] {
+			t.Fatalf("missing %q in %v", want, got)
+		}
+	}
+}
+
 func TestRunOCRJapaneseEngCombinationRecognizesExpectedString(t *testing.T) {
 	if !TesseractAvailable() {
 		t.Skip("tesseract not available")

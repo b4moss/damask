@@ -485,6 +485,15 @@ func (s *Server) prepareOCRParams(
 	if lang != nil && strings.TrimSpace(*lang) != "" {
 		resolvedLang = strings.TrimSpace(*lang)
 	}
+	installed, listErr := transform.ListInstalledOCRLanguages(ctx)
+	if listErr != nil {
+		return &apiValidationError{fiber.StatusServiceUnavailable, "Tesseract is not installed on this server"}
+	}
+	normalizedLang, langErr := transform.ValidateOCRLang(resolvedLang, installed)
+	if langErr != nil {
+		return &apiValidationError{fiber.StatusUnprocessableEntity, "unsupported OCR language"}
+	}
+	resolvedLang = normalizedLang
 	versionCtx, versionSpan := telemetry.StartSpan(ctx, "api.text_tracks.create.load_current_version")
 	currentVersion, versionErr := s.versions.GetCurrentByAsset(versionCtx, assetID)
 	telemetry.EndSpan(versionSpan, versionErr)
