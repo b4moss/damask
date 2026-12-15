@@ -74,7 +74,12 @@
   let zoom = $derived(statusBarStore.zoom)
   let maxZoom = $derived(statusBarStore.maxZoom)
   const canSelect = $derived(authStore.role !== 'viewer')
-  const selectionActive = $derived(selectionStore.selectedIds.size > 0)
+  const selectionActive = $derived(
+    selectionStore.selectedIds.size > 0 || selectionStore.matchAll
+  )
+  function isAssetSelected(id: string) {
+    return selectionStore.matchAll || selectionStore.selectedIds.has(id)
+  }
   const sourceAsset = $derived.by(() => {
     const meta = assetsStore.similarity
     if (!meta) return null
@@ -163,9 +168,9 @@
   })
 
   $effect(() => {
-    if (selectionStore.selectedIds.size > 0) {
+    if (selectionStore.effectiveCount > 0) {
       statusBarStore.slot1 = m.selected_assets({
-        count: selectionStore.selectedIds.size,
+        count: selectionStore.effectiveCount,
       })
     } else {
       statusBarStore.slot1 = m.assets_count({
@@ -221,7 +226,7 @@
         {@const globalIndex = assetsStore.assets.indexOf(asset)}
         <div
           in:scale={{ start: 0.5, duration: 30 }}
-          class="group relative {selectionStore.selectedIds.has(asset.id)
+          class="group relative {isAssetSelected(asset.id)
             ? 'is-selected'
             : ''}"
           data-asset-id={asset.id}
@@ -230,11 +235,13 @@
             {asset}
             {zoom}
             {gridMode}
-            draggedIds={selectionStore.selectedIds.has(asset.id)
-              ? [...selectionStore.selectedIds]
+            draggedIds={isAssetSelected(asset.id)
+              ? selectionStore.matchAll
+                ? assetsStore.assets.map((a) => a.id)
+                : [...selectionStore.selectedIds]
               : []}
             requiresFields={uploadsStore.recentlyUploadedIds.has(asset.id)}
-            isSelected={selectionStore.selectedIds.has(asset.id)}
+            isSelected={isAssetSelected(asset.id)}
             {selectionActive}
             showCheckbox={canSelect}
             onclick={(e) => onCardClick(asset, globalIndex, e)}
@@ -289,7 +296,7 @@
         {#each assets as asset (asset.id)}
           {@const globalIndex = assetsStore.assets.indexOf(asset)}
           {@const category = mimeCategory(asset.mime_type)}
-          {@const isSelected = selectionStore.selectedIds.has(asset.id)}
+          {@const isSelected = isAssetSelected(asset.id)}
           <tr
             data-asset-id={asset.id}
             class="group cursor-pointer border-t border-[var(--border-subtle)] transition-colors {isSelected

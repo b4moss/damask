@@ -227,3 +227,33 @@ func TestListAssets_SimilarToDeduplicatesAnchor(t *testing.T) {
 		t.Fatalf("expected anchor once, got %d occurrences in %#v", count, body.Assets)
 	}
 }
+
+func TestListAssets_SimilarTo_TotalIncludesAnchorAndAllMatches(t *testing.T) {
+	env, owner := th.SetupWithOwner(t)
+	anchor := uploadNamedJPEG(t, env, owner.Cookie, "hero.jpg", nil)
+	matchA := uploadNamedJPEG(t, env, owner.Cookie, "match_a.jpg", nil)
+	matchB := uploadNamedJPEG(t, env, owner.Cookie, "match_b.jpg", nil)
+	matchC := uploadNamedJPEG(t, env, owner.Cookie, "match_c.jpg", nil)
+	_ = uploadNamedJPEG(t, env, owner.Cookie, "unrelated.jpg", nil)
+	seedSimilarSet(t, env, owner.WorkspaceID, anchor, matchA, matchB, matchC)
+
+	// limit=2 returns only a page of similar matches (plus pinned anchor in the body),
+	// but total must still cover every match-all target: anchor + all similar assets.
+	code, body := listAssets(t, env, owner.Cookie, "similar_to="+url.QueryEscape(anchor.ID)+"&limit=2")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", code)
+	}
+	if body.Total == nil || *body.Total != 4 {
+		got := "<nil>"
+		if body.Total != nil {
+			got = fmt.Sprintf("%d", *body.Total)
+		}
+		t.Fatalf("expected total=4 (anchor + 3 matches), got %s", got)
+	}
+	if len(body.Assets) < 2 {
+		t.Fatalf("expected pinned anchor plus at least one match on the first page, got %#v", body.Assets)
+	}
+	if body.Assets[0].ID != anchor.ID {
+		t.Fatalf("expected anchor first, got %#v", body.Assets)
+	}
+}

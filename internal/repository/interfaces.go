@@ -9,6 +9,10 @@ import (
 type AssetRepository interface {
 	GetByID(ctx context.Context, workspaceID, id string) (Asset, error)
 	List(ctx context.Context, params ListAssetsParams) ([]Asset, error)
+	// Count returns how many assets match the given list filters (ignores cursor/limit).
+	Count(ctx context.Context, params ListAssetsParams) (int64, error)
+	// CountByFields returns how many assets match the given field filters (ignores cursor/limit).
+	CountByFields(ctx context.Context, params ListAssetsByFieldsParams) (int64, error)
 	Create(ctx context.Context, params CreateAssetParams) (Asset, error)
 	Update(ctx context.Context, params UpdateAssetParams) (Asset, error)
 	SoftDelete(ctx context.Context, workspaceID, id string) error

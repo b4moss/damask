@@ -11,6 +11,7 @@ import { uploadsStore } from './uploads.svelte'
 
 let assets = $state<readonly Asset[]>([])
 let nextCursor = $state<string | null | undefined>(null)
+let total = $state<number | null>(null)
 let loading = $state(false)
 let initialLoad = $state(true)
 let stale = $state(false)
@@ -185,6 +186,7 @@ async function load(reset = false) {
   if (reset) {
     generation++
     nextCursor = null
+    total = null
     stale = false
   }
   const myGen = generation
@@ -207,6 +209,9 @@ async function load(reset = false) {
     if (myGen !== generation) return
     assets = reset ? result.assets : [...assets, ...result.assets]
     nextCursor = result.next_cursor
+    if (reset || total == null) {
+      total = result.total ?? null
+    }
     similarity = result.similarity ?? null
     similarToNotIndexed = !!result.similar_to_not_indexed
     similarToNoMatches = !!result.similar_to_no_matches
@@ -231,6 +236,9 @@ export const assetsStore = {
   },
   get nextCursor() {
     return nextCursor
+  },
+  get total() {
+    return total
   },
   get loading() {
     return loading

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { assetFieldApi, fieldDefinitionApi } from '$lib/api'
+  import {
+    assetFieldApi,
+    fieldDefinitionApi,
+    tagApi,
+    type AssetMatchFilter,
+  } from '$lib/api'
   import type { BulkFieldPreviewEntry, FieldDefinition } from '$lib/api'
   import { m } from '$lib/paraglide/messages'
   import { undoStore } from '$lib/stores/undo.svelte'
@@ -12,6 +17,8 @@
   import BulkFieldRow from './BulkFieldRow.svelte'
   import Button from './ui/Button.svelte'
   import { X } from '@lucide/svelte'
+  import { assetsStore } from '$lib/stores/assets.svelte'
+  import { tagsManagementStore } from '$lib/stores/tagsManagement.svelte'
 
   type FieldAction = 'noop' | 'set' | 'clear'
 
@@ -30,11 +37,16 @@
 
   interface Props {
     assetIds: string[]
+    matchFilter?: AssetMatchFilter | null
     onClose: () => void
     onCommit: () => void
   }
 
-  let { assetIds, onClose, onCommit }: Props = $props()
+  let { assetIds, matchFilter = null, onClose, onCommit }: Props = $props()
+
+  const bulkTarget = $derived(
+    matchFilter ? { match: matchFilter } : assetIds
+  )
 
   let nextId = 0
   let tagRows = $state<TagRow[]>([{ id: nextId++, mode: 'add', tag: '' }])
@@ -74,7 +86,7 @@
     previewDebounce = setTimeout(async () => {
       loadingPreview = true
       try {
-        const res = await assetFieldApi.bulkPreview(assetIds, activeFieldIds)
+        const res = await assetFieldApi.bulkPreview(bulkTarget, activeFieldIds)
         const map = new Map<string, BulkFieldPreviewEntry>()
         for (const entry of res.fields) map.set(entry.field_id, entry)
         preview = map
@@ -138,17 +150,36 @@
 
     saving = true
     try {
-      const previewSnapshot = {
-        fields: activeFieldEdits.length > 0 ? [...preview.values()] : [],
-      }
-      await undoStore.execute(
-        new BulkMetadataCommand(
-          assetIds,
-          activeTagEdits,
-          activeFieldEdits,
-          previewSnapshot
+      if (matchFilter) {
+        await Promise.all(
+          activeTagEdits.map((te) =>
+            tagApi.bulkTag({ match: matchFilter }, te.tag, te.mode)
+          )
         )
-      )
+        if (activeFieldEdits.length > 0) {
+          await assetFieldApi.bulkPatch(
+            { match: matchFilter },
+            activeFieldEdits.map((fe) => ({
+              field_id: fe.fieldId,
+              value: fe.value,
+            }))
+          )
+        }
+        tagsManagementStore.invalidate()
+        assetsStore.invalidate()
+      } else {
+        const previewSnapshot = {
+          fields: activeFieldEdits.length > 0 ? [...preview.values()] : [],
+        }
+        await undoStore.execute(
+          new BulkMetadataCommand(
+            assetIds,
+            activeTagEdits,
+            activeFieldEdits,
+            previewSnapshot
+          )
+        )
+      }
       onCommit()
     } catch {
       validationError = m.try_again()

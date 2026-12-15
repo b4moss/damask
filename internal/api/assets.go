@@ -372,12 +372,45 @@ func (s *Server) handleListAssets(c fiber.Ctx) error {
 
 	response := buildAssetListResponseFromDTOs(assets, limit, lp.SortField, versionCounts, variantCounts, tagsByAsset)
 	if sim.Meta != nil {
+		// Match-all (and the "Select all N matching" banner) must cover every
+		// similar asset plus the pinned anchor shown in the grid — not just the
+		// first page of similar matches.
+		countParams := lp
+		countParams.CursorField = ""
+		countParams.CursorValue = ""
+		countParams.CursorID = ""
 		total := resultCount
+		if n, countErr := s.assets.Count(c.Context(), countParams); countErr == nil {
+			total = int(n)
+		}
+		if sim.Anchor != nil {
+			anchorCounted := false
+			for _, id := range lp.SimilarToIDs {
+				if id == sim.Anchor.ID {
+					anchorCounted = true
+					break
+				}
+			}
+			if !anchorCounted {
+				total++
+			}
+		}
 		response.NextCursor = nextCursorFor(similarAssets, limit, lp.SortField)
 		response.Total = &total
 		response.Similarity = sim.Meta
 		response.SimilarToNotIndexed = sim.NotIndexed
 		response.SimilarToNoMatches = sim.NoMatches
+	} else if lp.CursorID == "" {
+		// Only compute the matching total on the first page — enough for
+		// Gmail-style "select all N matching" without a COUNT on every scroll.
+		countParams := lp
+		countParams.CursorField = ""
+		countParams.CursorValue = ""
+		countParams.CursorID = ""
+		if n, countErr := s.assets.Count(c.Context(), countParams); countErr == nil {
+			total := int(n)
+			response.Total = &total
+		}
 	}
 	return c.JSON(response)
 }
@@ -860,12 +893,16 @@ func (s *Server) handleBulkTag(c fiber.Ctx) error {
 		return nil
 	}
 	claims := auth.GetClaims(c)
+	assetIDs, err := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if err != nil {
+		return err
+	}
 	if body.Mode == "remove" {
-		if err := s.assets.BulkRemoveTag(c.Context(), claims.WorkspaceID, body.TagName, body.AssetIDs); err != nil {
+		if err := s.assets.BulkRemoveTag(c.Context(), claims.WorkspaceID, body.TagName, assetIDs); err != nil {
 			return ErrorStatusResponse(c, err)
 		}
 	} else {
-		if err := s.assets.BulkSetTag(c.Context(), claims.WorkspaceID, body.TagName, body.AssetIDs); err != nil {
+		if err := s.assets.BulkSetTag(c.Context(), claims.WorkspaceID, body.TagName, assetIDs); err != nil {
 			return ErrorStatusResponse(c, err)
 		}
 	}
@@ -894,6 +931,11 @@ func (s *Server) handleBulkProject(c fiber.Ctx) error {
 		return nil
 	}
 
+	assetIDs, err := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if err != nil {
+		return err
+	}
+
 	// If project_id provided, verify it belongs to workspace.
 	if body.ProjectID != nil {
 		if _, err := s.projects.Get(c.Context(), claims.WorkspaceID, *body.ProjectID); err != nil {
@@ -901,7 +943,7 @@ func (s *Server) handleBulkProject(c fiber.Ctx) error {
 		}
 	}
 
-	if err := s.assets.BulkMoveProject(c.Context(), claims.WorkspaceID, body.AssetIDs, body.ProjectID); err != nil {
+	if err := s.assets.BulkMoveProject(c.Context(), claims.WorkspaceID, assetIDs, body.ProjectID); err != nil {
 		return ErrorStatusResponse(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)
@@ -929,6 +971,11 @@ func (s *Server) handleBulkFolder(c fiber.Ctx) error {
 		return nil
 	}
 
+	assetIDs, err := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if err != nil {
+		return err
+	}
+
 	var projectID *string
 	if body.FolderID != nil {
 		folder, err := s.folders.Get(c.Context(), claims.WorkspaceID, *body.FolderID)
@@ -941,7 +988,7 @@ func (s *Server) handleBulkFolder(c fiber.Ctx) error {
 	if err := s.assets.BulkMoveFolder(
 		c.Context(),
 		claims.WorkspaceID,
-		body.AssetIDs,
+		assetIDs,
 		body.FolderID,
 		projectID,
 	); err != nil {
@@ -1036,7 +1083,12 @@ func (s *Server) handleBulkDelete(c fiber.Ctx) error {
 		return nil
 	}
 
-	if err := s.assets.BulkHardDelete(c.Context(), claims.WorkspaceID, body.AssetIDs); err != nil {
+	assetIDs, err := s.resolveBulkAssetIDs(c, claims.WorkspaceID, body.AssetIDs, body.Match)
+	if err != nil {
+		return err
+	}
+
+	if err := s.assets.BulkHardDelete(c.Context(), claims.WorkspaceID, assetIDs); err != nil {
 		return ErrorStatusResponse(c, err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)

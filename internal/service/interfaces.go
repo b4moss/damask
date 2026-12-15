@@ -26,6 +26,14 @@ type AssetCommentDTO struct {
 type AssetService interface {
 	Get(ctx context.Context, workspaceID, assetID string) (*AssetDTO, error)
 	List(ctx context.Context, params ListAssetsParams) ([]*AssetDTO, error)
+	// Count returns how many assets match the list filters (ignores cursor/limit).
+	Count(ctx context.Context, params ListAssetsParams) (int64, error)
+	// ListMatchingIDs returns every asset ID matching the list filters (paginated internally).
+	ListMatchingIDs(ctx context.Context, params ListAssetsParams) ([]string, error)
+	// CountByFields returns how many assets match the field filters (ignores cursor/limit).
+	CountByFields(ctx context.Context, params ListAssetsByFieldsParams) (int64, error)
+	// ListMatchingIDsByFields returns every asset ID matching the field filters.
+	ListMatchingIDsByFields(ctx context.Context, params ListAssetsByFieldsParams) ([]string, error)
 	Move(ctx context.Context, workspaceID, assetID string, p MoveAssetParams) (*AssetDTO, error)
 	Rename(ctx context.Context, workspaceID, assetID, newStem string) (*AssetDTO, error)
 	Delete(ctx context.Context, workspaceID, assetID string) error

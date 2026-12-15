@@ -1,0 +1,1 @@
+-- SQLite DROP COLUMN support varies; this migration is intentionally a no-op on downgrade.

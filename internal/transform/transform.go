@@ -27,7 +27,7 @@ type Transformer interface {
 	ImagePreview(src io.Reader, p PreviewParams) ([]byte, string, error)
 	RemoveBackground(ctx context.Context, imageData []byte, apiKey string) ([]byte, error)
 
-	AudioWaveform(ctx context.Context, src io.Reader, mimeType string) ([]byte, string, error)
+	AudioWaveform(ctx context.Context, src io.Reader, mimeType string) (AudioWaveformResult, error)
 	ExtractAudio(ctx context.Context, srcPath, dstPath string, p AudioParams) error
 	TranscodeAudio(ctx context.Context, srcPath, dstPath string, p AudioParams) error
 	NormalizeAudio(ctx context.Context, srcPath, dstPath string, p AudioParams) error

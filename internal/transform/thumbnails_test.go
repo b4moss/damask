@@ -164,7 +164,7 @@ func TestGenerateThumbnailData(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotBytes, gotExt, gotErr := thumbnailer.GenerateThumbnailData(
+			gotBytes, gotExt, _, gotErr := thumbnailer.GenerateThumbnailData(
 				context.Background(),
 				tt.storage,
 				tt.mimeType,
@@ -200,7 +200,7 @@ func TestGenerateThumbnailData_SVGUsesMagickPNG(t *testing.T) {
 	st := &mockStorage{data: map[string][]byte{"logo.svg": svg}}
 	thumbnailer := transform.NewThumbnailer(transform.NewTransformer())
 
-	data, ext, err := thumbnailer.GenerateThumbnailData(
+	data, ext, _, err := thumbnailer.GenerateThumbnailData(
 		context.Background(), st, transform.MimeImageSVG, "logo.svg",
 	)
 	if err != nil {

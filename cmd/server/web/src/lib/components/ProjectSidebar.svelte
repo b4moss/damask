@@ -4,6 +4,7 @@
   import { foldersStore } from '$lib/stores/folders.svelte'
   import { navigationStore } from '$lib/stores/navigation.svelte'
   import { ingressStore } from '$lib/stores/ingress.svelte'
+  import { selectionStore } from '$lib/stores/selection.svelte'
   import { getProjectColor } from '$lib/stores/assetView'
   import FolderTree from './FolderTree.svelte'
   import { Box, EllipsisVertical, Plus } from '@lucide/svelte'
@@ -11,8 +12,9 @@
   import InlineEditForm from '$lib/components/ui/InlineEditForm.svelte'
   import ContextMenu from '$lib/components/ui/ContextMenu.svelte'
   import Feedback from './ui/Feedback.svelte'
-  import { assetApi } from '$lib/api'
+  import { assetApi, type BulkAssetTarget } from '$lib/api'
   import { m } from '$lib/paraglide/messages'
+  import { resolveDropBulkTarget } from '$lib/utils/resolveDropBulkTarget'
 
   interface Props {
     selectedAssetIds: Set<string>
@@ -21,11 +23,11 @@
     onSelect: (id: string | null) => void
     onFolderSelect: (projectId: string, folderId: string | null) => void
     onAssetsFolderDropped: (
-      assetIds: string[],
+      target: BulkAssetTarget,
       folderId: string | null,
       projectId: string
     ) => void
-    onAssetsProjectDropped: (assetIds: string[], projectId: string) => void
+    onAssetsProjectDropped: (target: BulkAssetTarget, projectId: string) => void
   }
 
   let {
@@ -163,11 +165,12 @@
             dropTargetProjectId = null
             const assetId = e.dataTransfer?.getData('text/plain')
             if (!assetId) return
-            const assetIds =
-              selectedAssetIds.has(assetId) && selectedAssetIds.size > 1
-                ? [...selectedAssetIds]
-                : [assetId]
-            onAssetsProjectDropped(assetIds, project.id)
+            const target = resolveDropBulkTarget(assetId, {
+              selectedIds: selectedAssetIds,
+              matchAll: selectionStore.matchAll,
+              matchFilter: selectionStore.matchFilter,
+            })
+            onAssetsProjectDropped(target, project.id)
           }}
         >
           {#if project.cover_asset_id}
@@ -237,8 +240,8 @@
             {selectedAssetIds}
             ingestToken={emailIngestToken}
             onselect={(folderId) => onFolderSelect(project.id, folderId)}
-            onassetsDropped={(assetIds, folderId) =>
-              onAssetsFolderDropped(assetIds, folderId, project.id)}
+            onassetsDropped={(target, folderId) =>
+              onAssetsFolderDropped(target, folderId, project.id)}
           />
           {#if authStore.role !== 'viewer'}
             {#if creatingFolderForProject === project.id}

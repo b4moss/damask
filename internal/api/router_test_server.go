@@ -397,6 +397,7 @@ func buildTestApp(s *Server, preMiddleware ...fiber.Handler) *fiber.App {
 	api.Get("/assets/:id/comments", s.handleGetComments)
 	api.Get("/assets/:id/file", s.handleGetAssetFile)
 	api.Get("/assets/:id/thumb", s.handleGetAssetThumb)
+	api.Get("/assets/:id/waveform", s.handleGetAssetWaveform)
 	api.Delete("/assets/:id", auth.RequireRole(getRoleFn, auth.Editor), s.handleDeleteAsset)
 
 	// Asset field values
@@ -465,6 +466,7 @@ func buildTestApp(s *Server, preMiddleware ...fiber.Handler) *fiber.App {
 	)
 	api.Post("/assets/:id/variants/:vid/rerun", auth.RequireRole(getRoleFn, auth.Editor), s.handleRerunVariant)
 	api.Get("/assets/:id/variants/:vid/file", s.handleGetVariantFile)
+	api.Get("/assets/:id/variants/:vid/waveform", s.handleGetVariantWaveform)
 	api.Delete("/assets/:id/variants/:vid", auth.RequireRole(getRoleFn, auth.Editor), s.handleDeleteVariant)
 
 	api.Get("/assets/:id/text-tracks", s.handleListTextTracks)

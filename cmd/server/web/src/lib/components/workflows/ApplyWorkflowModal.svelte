@@ -1,5 +1,6 @@
 <script lang="ts">
   import { X } from '@lucide/svelte'
+  import type { AssetMatchFilter } from '$lib/api'
   import { m } from '$lib/paraglide/messages'
   import Modal from '$lib/components/ui/Modal.svelte'
   import ApplyWorkflowPicker from './ApplyWorkflowPicker.svelte'
@@ -13,11 +14,12 @@
 
   interface Props {
     assetIds: string[]
+    matchFilter?: AssetMatchFilter | null
     onClose: () => void
     onApplied: (results: AppliedWorkflow[]) => void
   }
 
-  let { assetIds, onClose, onApplied }: Props = $props()
+  let { assetIds, matchFilter = null, onClose, onApplied }: Props = $props()
 
   function handleApplied(results: AppliedWorkflow[]) {
     onApplied(results)
@@ -43,6 +45,6 @@
   </div>
 
   <div class="px-5 py-5">
-    <ApplyWorkflowPicker {assetIds} onApplied={handleApplied} />
+    <ApplyWorkflowPicker {assetIds} {matchFilter} onApplied={handleApplied} />
   </div>
 </Modal>

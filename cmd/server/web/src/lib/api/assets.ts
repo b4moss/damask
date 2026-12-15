@@ -1,5 +1,6 @@
 import type { AIProvider } from './ai_providers'
 import { ApiError, apiFetch } from './client'
+import { bulkAssetTargetBody, type BulkAssetTarget } from './match'
 import type { FieldFilter } from './models'
 import type { definitions } from './types.gen'
 
@@ -163,25 +164,29 @@ export const assetApi = {
   },
 
   /** POST /api/v1/assets/bulk/project (editor+) — assign multiple assets to a project. */
-  bulkProject: (assetIds: string[], projectId: string | null) =>
+  bulkProject: (target: BulkAssetTarget, projectId: string | null) =>
     apiFetch<void>('/api/v1/assets/bulk/project', {
       method: 'POST',
-      body: JSON.stringify({ asset_ids: assetIds, project_id: projectId }),
+      body: JSON.stringify(
+        bulkAssetTargetBody(target, { project_id: projectId })
+      ),
     }),
 
   /** POST /api/v1/assets/bulk/folder (editor+) — assign multiple assets to a folder.
    * Pass null to clear the folder assignment. The server derives project_id from the folder. */
-  bulkFolder: (assetIds: string[], folderId: string | null) =>
+  bulkFolder: (target: BulkAssetTarget, folderId: string | null) =>
     apiFetch<void>('/api/v1/assets/bulk/folder', {
       method: 'POST',
-      body: JSON.stringify({ asset_ids: assetIds, folder_id: folderId }),
+      body: JSON.stringify(
+        bulkAssetTargetBody(target, { folder_id: folderId })
+      ),
     }),
 
   /** DELETE /api/v1/assets/bulk (owner only) — delete multiple assets. */
-  bulkDelete: (assetIds: string[]) =>
+  bulkDelete: (target: BulkAssetTarget) =>
     apiFetch<void>('/api/v1/assets/bulk', {
       method: 'DELETE',
-      body: JSON.stringify({ asset_ids: assetIds }),
+      body: JSON.stringify(bulkAssetTargetBody(target)),
     }),
 
   /** GET /api/v1/assets/:id/thumb — thumbnail URL for an asset.
@@ -199,6 +204,11 @@ export const assetApi = {
   fileUrl(id: string, opts?: { download?: boolean }): string {
     const base = `${API_BASE}/api/v1/assets/${id}/file`
     return opts?.download ? `${base}?download=1` : base
+  },
+
+  /** GET /api/v1/assets/:id/waveform — precomputed peaks for the interactive audio player. */
+  waveformUrl(id: string): string {
+    return `${API_BASE}/api/v1/assets/${id}/waveform`
   },
 
   /** GET /api/v1/assets/:id/comments — list comments for an asset. */
