@@ -1,9 +1,9 @@
 name: Release
 
+# Manual only: this fork creates releases by hand. Keeping the job definitions
+# so an admin can still run them via workflow_dispatch when needed.
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
