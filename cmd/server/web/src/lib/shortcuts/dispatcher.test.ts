@@ -15,6 +15,9 @@ describe('shouldIgnoreShortcutTarget', () => {
     const checkbox = document.createElement('input')
     checkbox.type = 'checkbox'
     expect(shouldIgnoreShortcutTarget(checkbox)).toBe(false)
+    // tinykeys defaults to ignoring all `input` elements; initDispatcher must
+    // pass shouldIgnoreShortcutTarget via options.ignore (covered by this
+    // predicate) so checkbox focus does not swallow ArrowDown.
   })
 
   it('does not ignore ordinary buttons or divs', () => {

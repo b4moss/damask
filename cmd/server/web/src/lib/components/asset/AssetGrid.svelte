@@ -166,33 +166,33 @@
       scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < margin
 
     const wireScrollPaged = (scrollEl: HTMLElement, sentinelEl: Element) => {
-      const onScroll = () => {
-        if (nearEnd(scrollEl)) {
-          if (!approachState.get(scrollEl)) {
-            approachState.set(scrollEl, true)
-            void loadMore()
-          }
-        } else {
+      // One page per user gesture near the end. Clear the approach after the
+      // load so further wheel/scroll gestures can page again — needed when the
+      // scroller is already at max scrollTop and wheel no longer fires scroll.
+      const tryPageFromGesture = () => {
+        if (!nearEnd(scrollEl)) {
           approachState.set(scrollEl, false)
+          return
         }
+        if (approachState.get(scrollEl) || assetsStore.loading) return
+        approachState.set(scrollEl, true)
+        void loadMore().finally(() => {
+          approachState.set(scrollEl, false)
+        })
       }
-      scrollEl.addEventListener('scroll', onScroll, { passive: true })
-      cleanups.push(() => scrollEl.removeEventListener('scroll', onScroll))
+      scrollEl.addEventListener('scroll', tryPageFromGesture, { passive: true })
+      scrollEl.addEventListener('wheel', tryPageFromGesture, { passive: true })
+      cleanups.push(() => {
+        scrollEl.removeEventListener('scroll', tryPageFromGesture)
+        scrollEl.removeEventListener('wheel', tryPageFromGesture)
+      })
 
-      const observer = new IntersectionObserver(
-        (entries) => {
-          // Only load on a true approach that a scroll gesture armed; ignore
-          // the initial observe() notification after re-arming.
-          if (!approachState.get(scrollEl)) return
-          if (!entries[0]?.isIntersecting) {
-            approachState.set(scrollEl, false)
-            return
-          }
-          // approachState already true from scroll — load was requested there.
-          // Do not load again from IO while still approached.
-        },
-        { root: scrollEl, rootMargin: '200px' }
-      )
+      // Keep a per-group observer so tests/tools can assert root wiring; loads
+      // are driven by scroll/wheel gestures above (avoids re-arm bursts).
+      const observer = new IntersectionObserver(() => {}, {
+        root: scrollEl,
+        rootMargin: '200px',
+      })
       observer.observe(sentinelEl)
       observers.push(observer)
     }

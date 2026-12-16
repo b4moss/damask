@@ -624,9 +624,19 @@ describe('AssetGrid infinite scroll', () => {
     await waitFor(() => {
       expect(assetsStore.assets.length).toBe(40)
     })
-    // Still near the end after re-arm — must not burst to 60+.
+    // Idle near the end after one gesture — must not burst to 60+.
     await flushLoads(10)
     expect(assetsStore.assets.length).toBe(40)
+
+    // Another user gesture at the bottom loads exactly one more page
+    // (covers the max-scrollTop case where only wheel fires).
+    imageScroll.dispatchEvent(new Event('wheel'))
+    await flushLoads(10)
+    await waitFor(() => {
+      expect(assetsStore.assets.length).toBe(60)
+    })
+    await flushLoads(8)
+    expect(assetsStore.assets.length).toBe(60)
   })
 
   it('wraps date and size groups in per-group scroll containers with sentinels', async () => {

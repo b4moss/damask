@@ -73,7 +73,14 @@ export function initDispatcher(keymap: KeyMap = DEFAULT_KEYMAP): void {
     })
   }
 
-  unbind = tinykeys(window, bindings)
+  unbind = tinykeys(window, bindings, {
+    // Override tinykeys' default (ignores all `input` elements) so card
+    // checkboxes do not swallow grid selection arrows.
+    ignore: (event) =>
+      event.repeat ||
+      event.isComposing ||
+      shouldIgnoreShortcutTarget(event.target),
+  })
 }
 
 export function onAction(
