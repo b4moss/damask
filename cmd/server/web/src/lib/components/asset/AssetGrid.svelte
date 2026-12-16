@@ -143,42 +143,96 @@
     void gridMode
 
     const observers: IntersectionObserver[] = []
-    const onIntersect: IntersectionObserverCallback = async (entries) => {
-      if (
-        entries[0]?.isIntersecting &&
-        assetsStore.nextCursor &&
-        !assetsStore.loading
-      ) {
+    const cleanups: Array<() => void> = []
+
+    const loadMore = async () => {
+      if (assetsStore.nextCursor && !assetsStore.loading) {
         await assetsStore.load()
       }
     }
 
-    // Grouped views: one sentinel per group, rooted on that group's scroll box.
+    const nearEnd = (scrollEl: HTMLElement, margin = 250) =>
+      scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < margin
+
+    // Grouped views: per-group sentinels + a page-end sentinel. Short groups
+    // keep their sentinel intersecting; only load after that scroller (or the
+    // main library) has been scrolled by the user.
     const groupScrolls =
       mainEl?.querySelectorAll<HTMLElement>('.group-scroll') ?? []
     if (groupScrolls.length > 0) {
       for (const scrollEl of groupScrolls) {
         const sentinelEl = scrollEl.querySelector('.grid-sentinel')
         if (!sentinelEl) continue
-        const observer = new IntersectionObserver(onIntersect, {
-          root: scrollEl,
-          rootMargin: '200px',
-        })
+
+        // Stay armed across observer re-creates once the user has scrolled.
+        let armed = scrollEl.scrollTop > 0
+        const onScroll = () => {
+          armed = true
+          if (nearEnd(scrollEl)) void loadMore()
+        }
+        scrollEl.addEventListener('scroll', onScroll, { passive: true })
+        cleanups.push(() =>
+          scrollEl.removeEventListener('scroll', onScroll)
+        )
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (!armed) return
+            if (entries[0]?.isIntersecting) void loadMore()
+          },
+          { root: scrollEl, rootMargin: '200px' }
+        )
         observer.observe(sentinelEl)
         observers.push(observer)
+
+        if (armed && nearEnd(scrollEl)) void loadMore()
+      }
+
+      const pageSentinel = mainEl?.querySelector('.page-sentinel')
+      if (pageSentinel && mainEl) {
+        let mainArmed = mainEl.scrollTop > 0
+        const onMainScroll = () => {
+          mainArmed = true
+          if (nearEnd(mainEl)) void loadMore()
+        }
+        mainEl.addEventListener('scroll', onMainScroll, { passive: true })
+        cleanups.push(() =>
+          mainEl.removeEventListener('scroll', onMainScroll)
+        )
+
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (!mainArmed) return
+            if (entries[0]?.isIntersecting) void loadMore()
+          },
+          { root: mainEl, rootMargin: '200px' }
+        )
+        observer.observe(pageSentinel)
+        observers.push(observer)
+
+        if (mainArmed && nearEnd(mainEl)) void loadMore()
       }
     } else if (sentinel) {
       // Ungrouped card grid / table: single sentinel against the main scroller.
-      const observer = new IntersectionObserver(onIntersect, {
-        root: mainEl ?? null,
-        rootMargin: '200px',
-      })
+      const observer = new IntersectionObserver(
+        async (entries) => {
+          if (
+            entries[0]?.isIntersecting &&
+            assetsStore.nextCursor &&
+            !assetsStore.loading
+          ) {
+            await assetsStore.load()
+          }
+        },
+        { root: mainEl ?? null, rootMargin: '200px' }
+      )
       observer.observe(sentinel)
       observers.push(observer)
     }
 
     return () => {
       for (const observer of observers) observer.disconnect()
+      for (const cleanup of cleanups) cleanup()
     }
   })
 
@@ -464,6 +518,7 @@
         </div>
       {/if}
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
@@ -492,6 +547,7 @@
         {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
@@ -513,6 +569,7 @@
         {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
