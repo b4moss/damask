@@ -377,7 +377,59 @@ describe('AssetGrid infinite scroll', () => {
     }
   })
 
-  it('loads the next page when a group-scroll sentinel intersects', async () => {
+  it('does not auto-page from short group sentinels on initial render', async () => {
+    mockList.mockImplementation(
+      async (params: { cursor?: string } = {}) => {
+        await Promise.resolve()
+        if (!params.cursor) {
+          return {
+            assets: [
+              ...Array.from({ length: 18 }, (_, i) =>
+                makeAsset(i + 1, { mime_type: 'image/jpeg' })
+              ),
+              makeAsset(19, { mime_type: 'video/mp4' }),
+              makeAsset(20, { mime_type: 'audio/mpeg' }),
+            ],
+            next_cursor: 'cursor-page-2',
+          }
+        }
+        if (params.cursor === 'cursor-page-2') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(21 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: 'cursor-page-3',
+          }
+        }
+        if (params.cursor === 'cursor-page-3') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(41 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: undefined,
+          }
+        }
+        throw new Error(`unexpected cursor: ${params.cursor}`)
+      }
+    )
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(12)
+
+    // Short Video/Audio groups keep their sentinels intersecting; without a
+    // scroll gate that would drain the whole cursor. Initial load must stay
+    // on the first page until the user scrolls.
+    expect(assetsStore.assets.length).toBe(20)
+    expect(mockList.mock.calls.length).toBe(1)
+    expect(container.querySelectorAll('.group-scroll').length).toBe(3)
+    expect(container.querySelector('.page-sentinel')).toBeTruthy()
+  })
+
+  it('loads the next page after the user scrolls a group toward its sentinel', async () => {
     mockList.mockImplementation(
       async (params: { cursor?: string } = {}) => {
         await Promise.resolve()
@@ -410,12 +462,20 @@ describe('AssetGrid infinite scroll', () => {
       sort: 'mimetype',
     })
     await assetsStore.load(true)
+    await flushLoads(5)
+
+    expect(assetsStore.assets.length).toBe(20)
+
+    const imageScroll = container.querySelector(
+      '.group-scroll'
+    ) as HTMLElement | null
+    expect(imageScroll).toBeTruthy()
+    imageScroll!.dispatchEvent(new Event('scroll'))
     await flushLoads(8)
 
     await waitFor(() => {
       expect(assetsStore.assets.length).toBe(40)
     })
-    expect(container.querySelectorAll('.group-scroll').length).toBe(3)
     expect(mockList.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
