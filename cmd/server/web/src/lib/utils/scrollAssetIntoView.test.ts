@@ -110,4 +110,44 @@ describe('scrollAssetIntoView', () => {
     // topBound = heading.bottom = 90; card.top = 70 → scroll main up
     expect(main.scrollTop).toBeLessThan(0)
   })
+
+  it('scrolls the group so a card under the sticky heading overlap becomes clear', () => {
+    document.body.innerHTML = `
+      <main class="library-content">
+        <div class="sticky-heading">Images & Graphics</div>
+        <div class="group-scroll"></div>
+      </main>
+    `
+    const main = document.querySelector('main') as HTMLElement
+    const heading = document.querySelector('.sticky-heading') as HTMLElement
+    const group = document.querySelector('.group-scroll') as HTMLElement
+    const card = document.createElement('div')
+    card.dataset.assetId = 'img_001'
+    card.scrollIntoView = vi.fn()
+    group.appendChild(card)
+
+    Object.defineProperty(group, 'scrollTop', { writable: true, value: 0 })
+    Object.defineProperty(main, 'scrollTop', { writable: true, value: 120 })
+
+    // Sticky heading overlaps the top 40px of the group scrollport.
+    vi.spyOn(group, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 100, 400, 400)
+    )
+    vi.spyOn(heading, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 60, 400, 80)
+    )
+    vi.spyOn(main, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 0, 400, 600)
+    )
+    // Card flush with the top of the group — covered by the sticky heading.
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(
+      rect(0, 105, 100, 80)
+    )
+
+    scrollAssetIntoView(card)
+
+    // Group must scroll so the card clears the heading overlap (heading
+    // bottom 140 − group top 100 = 40px inset).
+    expect(group.scrollTop).toBeGreaterThan(0)
+  })
 })

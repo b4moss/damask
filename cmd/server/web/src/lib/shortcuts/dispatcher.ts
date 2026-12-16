@@ -11,16 +11,18 @@ export function setShortcutContext(ctx: string): void {
   activeContext = ctx
 }
 
-function shouldIgnore(e: KeyboardEvent): boolean {
-  const target = e.target as HTMLElement
-  if (!target) return false
+/** Whether keyboard shortcuts should be ignored for this event target. */
+export function shouldIgnoreShortcutTarget(
+  target: EventTarget | null
+): boolean {
+  if (!target || !(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
   return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
 function guarded(fn: (e: KeyboardEvent) => void) {
   return (e: KeyboardEvent) => {
-    if (shouldIgnore(e)) return
+    if (shouldIgnoreShortcutTarget(e.target)) return
     fn(e)
   }
 }
