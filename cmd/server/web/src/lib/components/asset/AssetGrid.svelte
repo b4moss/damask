@@ -132,6 +132,10 @@
     return []
   })
 
+  // One page per approach to a scroller's end — survives observer re-creates
+  // after resetDone so a single scroll does not burst-load the library.
+  const approachState = new WeakMap<HTMLElement, boolean>()
+
   $effect(() => {
     // Re-create observers after every successful page load (resetDone), not
     // only list resets. IntersectionObserver only notifies on intersection
@@ -151,66 +155,75 @@
       }
     }
 
+    const canScroll = (el: HTMLElement) => {
+      // Unmeasured layout (common in jsdom before stubs) — treat as scrollable
+      // so we do not fill-loop before real metrics exist.
+      if (el.clientHeight <= 0) return true
+      return el.scrollHeight > el.clientHeight + 1
+    }
+
     const nearEnd = (scrollEl: HTMLElement, margin = 250) =>
       scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < margin
 
-    // Grouped views: per-group sentinels + a page-end sentinel. Short groups
-    // keep their sentinel intersecting; only load after that scroller (or the
-    // main library) has been scrolled by the user.
+    const wireScrollPaged = (scrollEl: HTMLElement, sentinelEl: Element) => {
+      const onScroll = () => {
+        if (nearEnd(scrollEl)) {
+          if (!approachState.get(scrollEl)) {
+            approachState.set(scrollEl, true)
+            void loadMore()
+          }
+        } else {
+          approachState.set(scrollEl, false)
+        }
+      }
+      scrollEl.addEventListener('scroll', onScroll, { passive: true })
+      cleanups.push(() => scrollEl.removeEventListener('scroll', onScroll))
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          // Only load on a true approach that a scroll gesture armed; ignore
+          // the initial observe() notification after re-arming.
+          if (!approachState.get(scrollEl)) return
+          if (!entries[0]?.isIntersecting) {
+            approachState.set(scrollEl, false)
+            return
+          }
+          // approachState already true from scroll — load was requested there.
+          // Do not load again from IO while still approached.
+        },
+        { root: scrollEl, rootMargin: '200px' }
+      )
+      observer.observe(sentinelEl)
+      observers.push(observer)
+    }
+
+    // Grouped views: per-group sentinels + a page-end sentinel.
     const groupScrolls =
       mainEl?.querySelectorAll<HTMLElement>('.group-scroll') ?? []
     if (groupScrolls.length > 0) {
       for (const scrollEl of groupScrolls) {
         const sentinelEl = scrollEl.querySelector('.grid-sentinel')
         if (!sentinelEl) continue
-
-        // Stay armed across observer re-creates once the user has scrolled.
-        let armed = scrollEl.scrollTop > 0
-        const onScroll = () => {
-          armed = true
-          if (nearEnd(scrollEl)) void loadMore()
-        }
-        scrollEl.addEventListener('scroll', onScroll, { passive: true })
-        cleanups.push(() =>
-          scrollEl.removeEventListener('scroll', onScroll)
-        )
-
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (!armed) return
-            if (entries[0]?.isIntersecting) void loadMore()
-          },
-          { root: scrollEl, rootMargin: '200px' }
-        )
-        observer.observe(sentinelEl)
-        observers.push(observer)
-
-        if (armed && nearEnd(scrollEl)) void loadMore()
+        wireScrollPaged(scrollEl, sentinelEl)
       }
 
       const pageSentinel = mainEl?.querySelector('.page-sentinel')
       if (pageSentinel && mainEl) {
-        let mainArmed = mainEl.scrollTop > 0
-        const onMainScroll = () => {
-          mainArmed = true
-          if (nearEnd(mainEl)) void loadMore()
-        }
-        mainEl.addEventListener('scroll', onMainScroll, { passive: true })
-        cleanups.push(() =>
-          mainEl.removeEventListener('scroll', onMainScroll)
-        )
+        wireScrollPaged(mainEl, pageSentinel)
+      }
 
-        const observer = new IntersectionObserver(
-          (entries) => {
-            if (!mainArmed) return
-            if (entries[0]?.isIntersecting) void loadMore()
-          },
-          { root: mainEl, rootMargin: '200px' }
-        )
-        observer.observe(pageSentinel)
-        observers.push(observer)
-
-        if (mainArmed && nearEnd(mainEl)) void loadMore()
+      // Content fits (nothing can scroll) and more pages exist: keep loading
+      // until something overflows or the cursor is exhausted. Once a scroller
+      // exists, paging stays scroll-gated via wireScrollPaged.
+      const anythingScrollable =
+        (mainEl != null && canScroll(mainEl)) ||
+        [...groupScrolls].some((g) => canScroll(g))
+      if (
+        !anythingScrollable &&
+        assetsStore.nextCursor &&
+        !assetsStore.loading
+      ) {
+        void loadMore()
       }
     } else if (sentinel) {
       // Ungrouped card grid / table: single sentinel against the main scroller.

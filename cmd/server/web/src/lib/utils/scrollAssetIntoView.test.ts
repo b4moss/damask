@@ -126,7 +126,7 @@ describe('scrollAssetIntoView', () => {
     card.scrollIntoView = vi.fn()
     group.appendChild(card)
 
-    Object.defineProperty(group, 'scrollTop', { writable: true, value: 0 })
+    Object.defineProperty(group, 'scrollTop', { writable: true, value: 200 })
     Object.defineProperty(main, 'scrollTop', { writable: true, value: 120 })
 
     // Sticky heading overlaps the top 40px of the group scrollport.
@@ -146,8 +146,8 @@ describe('scrollAssetIntoView', () => {
 
     scrollAssetIntoView(card)
 
-    // Group must scroll so the card clears the heading overlap (heading
-    // bottom 140 − group top 100 = 40px inset).
-    expect(group.scrollTop).toBeGreaterThan(0)
+    // Decrease scrollTop so the card moves below the heading overlap
+    // (inset = headingBottom 140 − groupTop 100 = 40, plus pad).
+    expect(group.scrollTop).toBeLessThan(200)
   })
 })

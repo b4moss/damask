@@ -8,13 +8,20 @@ export function scrollAssetIntoView(el: HTMLElement) {
   const main =
     (el.closest('main.library-content') as HTMLElement | null) ??
     (el.closest('main') as HTMLElement | null)
+  const heading = group?.previousElementSibling as HTMLElement | null
 
   if (group) {
-    alignWithin(el, group, 0)
+    // Sticky headings live outside the group scroller but visually overlap its
+    // top edge — treat that overlap as an inset inside the group as well.
+    const groupTop = group.getBoundingClientRect().top
+    const headingBottom = heading
+      ? heading.getBoundingClientRect().bottom
+      : groupTop
+    const groupInset = Math.max(0, headingBottom - groupTop)
+    alignWithin(el, group, groupInset)
   }
 
   if (main) {
-    const heading = group?.previousElementSibling as HTMLElement | null
     const mainTop = main.getBoundingClientRect().top
     const headingBottom = heading
       ? heading.getBoundingClientRect().bottom
@@ -33,7 +40,7 @@ function alignWithin(
 ) {
   const elRect = el.getBoundingClientRect()
   const box = container.getBoundingClientRect()
-  const pad = 4
+  const pad = 8
   const topBound = box.top + topInset + pad
   const bottomBound = box.bottom - pad
 

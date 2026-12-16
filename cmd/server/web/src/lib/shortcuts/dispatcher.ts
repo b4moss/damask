@@ -17,7 +17,15 @@ export function shouldIgnoreShortcutTarget(
 ): boolean {
   if (!target || !(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  const tag = target.tagName
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (tag === 'INPUT') {
+    const type = (target as HTMLInputElement).type
+    // Allow grid selection arrows while a card checkbox retains focus.
+    if (type === 'checkbox' || type === 'radio') return false
+    return true
+  }
+  return false
 }
 
 function guarded(fn: (e: KeyboardEvent) => void) {
