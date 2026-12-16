@@ -9,7 +9,10 @@
 // normally — untested code never skips.
 package main
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // workflowRunTree is one completed workflow run paired with its head commit tree.
 type workflowRunTree struct {
@@ -52,12 +55,7 @@ func ShouldSkip(currentTree string, successfulTrees []string) bool {
 	if currentTree == "" {
 		return false
 	}
-	for _, t := range successfulTrees {
-		if t == currentTree {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(successfulTrees, currentTree)
 }
 
 // RunProvidesEvidence reports whether a workflow run's jobs show that the named

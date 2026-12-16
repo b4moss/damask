@@ -87,7 +87,7 @@ func TestRunProvidesEvidence_MissingJobOrStep(t *testing.T) {
 		{
 			Name:       "Test (Go)",
 			Conclusion: "success",
-			Steps:       []workflowStep{{Name: "Checkout", Conclusion: "success"}},
+			Steps:      []workflowStep{{Name: "Checkout", Conclusion: "success"}},
 		},
 	}
 	if RunProvidesEvidence(jobs, "Test (Go)", "Run tests") {

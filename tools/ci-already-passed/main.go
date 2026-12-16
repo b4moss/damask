@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,13 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+)
+
+const (
+	httpTimeout       = 45 * time.Second
+	httpStatusOKMax   = 299
+	truncateBodyChars = 200
+	githubOutputPerm  = 0o600
 )
 
 func main() {
@@ -25,15 +33,16 @@ func main() {
 		os.Exit(0)
 	}
 
-	treeSHA, err := gitTreeSHA()
+	ctx := context.Background()
+	treeSHA, err := gitTreeSHA(ctx)
 	if err != nil || treeSHA == "" {
 		fmt.Fprintf(os.Stderr, "ci-already-passed: resolve tree: %v\n", err)
 		printOutput(false, "", "could not resolve HEAD tree")
 		os.Exit(0)
 	}
 
-	client := &http.Client{Timeout: 45 * time.Second}
-	runs, err := listSuccessfulRuns(client, apiURL, repo, workflowFile, token)
+	client := &http.Client{Timeout: httpTimeout}
+	runs, err := listSuccessfulRuns(ctx, client, apiURL, repo, workflowFile, token)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ci-already-passed: list runs: %v\n", err)
 		printOutput(false, treeSHA, "API error; running jobs (fail open)")
@@ -45,7 +54,7 @@ func main() {
 		if run.HeadSHA == "" || run.ID == 0 {
 			continue
 		}
-		jobs, jerr := listRunJobs(client, apiURL, repo, run.ID, token)
+		jobs, jerr := listRunJobs(ctx, client, apiURL, repo, run.ID, token)
 		if jerr != nil {
 			fmt.Fprintf(os.Stderr, "ci-already-passed: run %d jobs: %v\n", run.ID, jerr)
 			continue
@@ -53,7 +62,7 @@ func main() {
 		if !RunProvidesEvidence(jobs, evidenceJob, evidenceStep) {
 			continue
 		}
-		tree, terr := commitTreeSHA(client, apiURL, repo, run.HeadSHA, token)
+		tree, terr := commitTreeSHA(ctx, client, apiURL, repo, run.HeadSHA, token)
 		if terr != nil {
 			fmt.Fprintf(os.Stderr, "ci-already-passed: commit %s tree: %v\n", run.HeadSHA, terr)
 			continue
@@ -74,11 +83,12 @@ func printOutput(skip bool, treeSHA, reason string) {
 	if skip {
 		skipVal = "true"
 	}
-	fmt.Printf("skip=%s\n", skipVal)
-	fmt.Printf("tree=%s\n", treeSHA)
-	fmt.Printf("reason=%s\n", reason)
+	_, _ = fmt.Fprintf(os.Stdout, "skip=%s\n", skipVal)
+	_, _ = fmt.Fprintf(os.Stdout, "tree=%s\n", treeSHA)
+	_, _ = fmt.Fprintf(os.Stdout, "reason=%s\n", reason)
 	if out := os.Getenv("GITHUB_OUTPUT"); out != "" {
-		f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0o644)
+		// GITHUB_OUTPUT is set by Actions to a runner-controlled path.
+		f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, githubOutputPerm) //nolint:gosec // trusted Actions path
 		if err == nil {
 			_, _ = fmt.Fprintf(f, "skip=%s\ntree=%s\nreason=%s\n", skipVal, treeSHA, reason)
 			_ = f.Close()
@@ -93,8 +103,8 @@ func envOr(k, def string) string {
 	return def
 }
 
-func gitTreeSHA() (string, error) {
-	cmd := exec.Command("git", "rev-parse", "HEAD^{tree}")
+func gitTreeSHA(ctx context.Context) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "HEAD^{tree}")
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
@@ -117,10 +127,16 @@ type runRef struct {
 	Conclusion string
 }
 
-func listSuccessfulRuns(client *http.Client, apiURL, repo, workflowFile, token string) ([]runRef, error) {
-	url := fmt.Sprintf("%s/repos/%s/actions/workflows/%s/runs?status=completed&conclusion=success&per_page=50",
-		apiURL, repo, workflowFile)
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+func listSuccessfulRuns(
+	ctx context.Context,
+	client *http.Client,
+	apiURL, repo, workflowFile, token string,
+) ([]runRef, error) {
+	url := fmt.Sprintf(
+		"%s/repos/%s/actions/workflows/%s/runs?status=completed&conclusion=success&per_page=50",
+		apiURL, repo, workflowFile,
+	)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -131,8 +147,8 @@ func listSuccessfulRuns(client *http.Client, apiURL, repo, workflowFile, token s
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
+	if resp.StatusCode > httpStatusOKMax {
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), truncateBodyChars))
 	}
 	var parsed ghWorkflowRuns
 	if err = json.Unmarshal(body, &parsed); err != nil {
@@ -156,9 +172,15 @@ type ghJobs struct {
 	} `json:"jobs"`
 }
 
-func listRunJobs(client *http.Client, apiURL, repo string, runID int64, token string) ([]workflowJob, error) {
+func listRunJobs(
+	ctx context.Context,
+	client *http.Client,
+	apiURL, repo string,
+	runID int64,
+	token string,
+) ([]workflowJob, error) {
 	url := fmt.Sprintf("%s/repos/%s/actions/runs/%d/jobs?per_page=100", apiURL, repo, runID)
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -169,8 +191,8 @@ func listRunJobs(client *http.Client, apiURL, repo string, runID int64, token st
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
+	if resp.StatusCode > httpStatusOKMax {
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), truncateBodyChars))
 	}
 	var parsed ghJobs
 	if err = json.Unmarshal(body, &parsed); err != nil {
@@ -193,9 +215,13 @@ type ghCommit struct {
 	} `json:"tree"`
 }
 
-func commitTreeSHA(client *http.Client, apiURL, repo, commitSHA, token string) (string, error) {
+func commitTreeSHA(
+	ctx context.Context,
+	client *http.Client,
+	apiURL, repo, commitSHA, token string,
+) (string, error) {
 	url := fmt.Sprintf("%s/repos/%s/git/commits/%s", apiURL, repo, commitSHA)
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
 	}
@@ -206,8 +232,8 @@ func commitTreeSHA(client *http.Client, apiURL, repo, commitSHA, token string) (
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode >= 300 {
-		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
+	if resp.StatusCode > httpStatusOKMax {
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, truncate(string(body), truncateBodyChars))
 	}
 	var parsed ghCommit
 	if err = json.Unmarshal(body, &parsed); err != nil {
@@ -218,7 +244,8 @@ func commitTreeSHA(client *http.Client, apiURL, repo, commitSHA, token string) (
 
 func setGitHubHeaders(req *http.Request, token string) {
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	// canonicalheader wants this casing for the GitHub API version header.
+	req.Header.Set("X-Github-Api-Version", "2022-11-28")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
