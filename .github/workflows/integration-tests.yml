@@ -2,25 +2,68 @@ name: Integration tests
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'dev-v*'
     paths-ignore:
       - '*.md'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'dev-v*'
     paths-ignore:
       - '*.md'
 
+env:
+  JWT_SECRET: ci-test-secret-must-be-at-least-32-chars
+  APP_SECRET: ci-test-secret-must-be-at-least-32-chars
+
+permissions:
+  contents: read
+  actions: read
+
 jobs:
-  test-go:
-    name: Integration tests (Go)
+  already-passed:
+    name: Already passed?
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      tree: ${{ steps.check.outputs.tree }}
+      reason: ${{ steps.check.outputs.reason }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Check if this tree already passed integration tests
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_WORKFLOW_FILE: integration-tests.yml
+          CI_EVIDENCE_JOB: Integration tests (Go)
+          CI_EVIDENCE_STEP: Run tests
+        run: go run ./tools/ci-already-passed
+
+  test-go:
+    name: Integration tests (Go)
+    needs: already-passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Create web dist directory
+        if: needs.already-passed.outputs.skip != 'true'
         run: mkdir -p cmd/server/web/build && echo "{}" > cmd/server/web/build/placeholder.json
       - name: Run tests
+        if: needs.already-passed.outputs.skip != 'true'
         run: make test-integration
