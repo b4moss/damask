@@ -2782,6 +2782,59 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/assets/{id}/variants/{vid}/waveform": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns normalized amplitude peaks for a variant audio player.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Variants"
+                ],
+                "summary": "Get variant waveform peaks",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Variant ID",
+                        "name": "vid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.WaveformPeaksResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/assets/{id}/versions": {
             "get": {
                 "security": [
@@ -3135,6 +3188,52 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Asset, version, or thumbnail not ready",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/assets/{id}/waveform": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns normalized amplitude peaks for the interactive audio player. Peaks are produced asynchronously by the thumbnail job.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Assets"
+                ],
+                "summary": "Get asset waveform peaks",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.WaveformPeaksResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/api.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/api.ErrorResponse"
                         }
@@ -6148,7 +6247,7 @@ const docTemplate = `{
                 "summary": "Bulk trigger manual workflow runs",
                 "parameters": [
                     {
-                        "description": "Asset IDs to trigger",
+                        "description": "Asset IDs or match filter to trigger",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -8341,6 +8440,61 @@ const docTemplate = `{
                 }
             }
         },
+        "api.AssetMatchFieldFilter": {
+            "type": "object",
+            "required": [
+                "key",
+                "op",
+                "value"
+            ],
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "op": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "api.AssetMatchFilter": {
+            "type": "object",
+            "properties": {
+                "collection_id": {
+                    "type": "string"
+                },
+                "fields": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/api.AssetMatchFieldFilter"
+                    }
+                },
+                "folder_id": {
+                    "description": "\"root\" for unfoldered",
+                    "type": "string"
+                },
+                "mime": {
+                    "type": "string"
+                },
+                "project_id": {
+                    "type": "string"
+                },
+                "q": {
+                    "type": "string"
+                },
+                "similar_to": {
+                    "type": "string"
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "api.AssetResponse": {
             "type": "object",
             "required": [
@@ -8519,6 +8673,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
                 }
             }
         },
@@ -8586,6 +8743,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
                 }
             }
         },
@@ -8619,6 +8779,9 @@ const docTemplate = `{
                 "folder_id": {
                     "description": "null = clear folder assignment",
                     "type": "string"
+                },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
                 }
             }
         },
@@ -8656,6 +8819,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
+                },
                 "values": {
                     "type": "array",
                     "items": {
@@ -8692,6 +8858,9 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
+                },
                 "project_id": {
                     "description": "null = unassign",
                     "type": "string"
@@ -8711,6 +8880,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
                 },
                 "mode": {
                     "description": "\"add\" (default) | \"remove\"",
@@ -10791,6 +10963,20 @@ const docTemplate = `{
                 }
             }
         },
+        "api.WaveformPeaksResponse": {
+            "type": "object",
+            "required": [
+                "peaks"
+            ],
+            "properties": {
+                "peaks": {
+                    "type": "array",
+                    "items": {
+                        "type": "number"
+                    }
+                }
+            }
+        },
         "api.WorkflowListRunsResponse": {
             "type": "object",
             "required": [
@@ -11255,6 +11441,9 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "match": {
+                    "$ref": "#/definitions/api.AssetMatchFilter"
                 }
             }
         },

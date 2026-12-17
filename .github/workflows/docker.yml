@@ -1,12 +1,8 @@
 name: Docker
 
+# Manual only: this fork publishes images by hand. Keeping the job definitions
+# so an admin can still run them via workflow_dispatch when needed.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '*.md'
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 env:

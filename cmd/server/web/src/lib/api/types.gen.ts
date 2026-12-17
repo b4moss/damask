@@ -1403,6 +1403,33 @@ export interface paths {
       };
     };
   };
+  readonly "/api/v1/assets/{id}/variants/{vid}/waveform": {
+    /** Returns normalized amplitude peaks for a variant audio player. */
+    readonly get: {
+      readonly parameters: {
+        readonly path: {
+          /** Asset ID */
+          readonly id: string;
+          /** Variant ID */
+          readonly vid: string;
+        };
+      };
+      readonly responses: {
+        /** OK */
+        readonly 200: {
+          readonly schema: definitions["api.WaveformPeaksResponse"];
+        };
+        /** Unauthorized */
+        readonly 401: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+        /** Not Found */
+        readonly 404: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+      };
+    };
+  };
   readonly "/api/v1/assets/{id}/versions": {
     /** Returns all versions of an asset in reverse chronological order. Each version includes its <code>version_num</code>, MIME type, dimensions, file size, optional comment, and the number of variants derived from it (<code>variant_count</code>). The current version has <code>is_current: true</code>. */
     readonly get: {
@@ -1585,6 +1612,31 @@ export interface paths {
           readonly schema: definitions["api.ErrorResponse"];
         };
         /** Asset, version, or thumbnail not ready */
+        readonly 404: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+      };
+    };
+  };
+  readonly "/api/v1/assets/{id}/waveform": {
+    /** Returns normalized amplitude peaks for the interactive audio player. Peaks are produced asynchronously by the thumbnail job. */
+    readonly get: {
+      readonly parameters: {
+        readonly path: {
+          /** Asset ID */
+          readonly id: string;
+        };
+      };
+      readonly responses: {
+        /** OK */
+        readonly 200: {
+          readonly schema: definitions["api.WaveformPeaksResponse"];
+        };
+        /** Unauthorized */
+        readonly 401: {
+          readonly schema: definitions["api.ErrorResponse"];
+        };
+        /** Not Found */
         readonly 404: {
           readonly schema: definitions["api.ErrorResponse"];
         };
@@ -3095,7 +3147,7 @@ export interface paths {
     readonly post: {
       readonly parameters: {
         readonly body: {
-          /** Asset IDs to trigger */
+          /** Asset IDs or match filter to trigger */
           readonly body: definitions["api.bulkManualRunRequest"];
         };
       };
@@ -4220,6 +4272,22 @@ export interface definitions {
     readonly similarity?: definitions["api.AssetSimilarityMeta"];
     readonly total?: number;
   };
+  readonly "api.AssetMatchFieldFilter": {
+    readonly key: string;
+    readonly op: string;
+    readonly value: string;
+  };
+  readonly "api.AssetMatchFilter": {
+    readonly collection_id?: string;
+    readonly fields?: readonly definitions["api.AssetMatchFieldFilter"][];
+    /** @description "root" for unfoldered */
+    readonly folder_id?: string;
+    readonly mime?: string;
+    readonly project_id?: string;
+    readonly q?: string;
+    readonly similar_to?: string;
+    readonly tags?: readonly string[];
+  };
   readonly "api.AssetResponse": {
     readonly created_at: string;
     readonly derived_from_asset_id?: string;
@@ -4271,6 +4339,7 @@ export interface definitions {
   };
   readonly "api.BulkDeleteRequest": {
     readonly asset_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
   };
   readonly "api.BulkDeleteTagsResponse": {
     readonly deleted: number;
@@ -4287,6 +4356,7 @@ export interface definitions {
     readonly asset_ids: readonly string[];
     /** @description optional; empty = all active fields */
     readonly field_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
   };
   readonly "api.BulkFieldsPreviewResponse": {
     readonly fields: readonly definitions["api.BulkFieldPreviewEntry"][];
@@ -4295,6 +4365,7 @@ export interface definitions {
     readonly asset_ids: readonly string[];
     /** @description null = clear folder assignment */
     readonly folder_id: string;
+    readonly match?: definitions["api.AssetMatchFilter"];
   };
   readonly "api.BulkManualRunResponse": {
     readonly count: number;
@@ -4303,6 +4374,7 @@ export interface definitions {
   };
   readonly "api.BulkPatchAssetFieldsRequest": {
     readonly asset_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
     readonly values: readonly definitions["api.FieldValueInput"][];
   };
   readonly "api.BulkPatchAssetFieldsResponse": {
@@ -4311,11 +4383,13 @@ export interface definitions {
   };
   readonly "api.BulkProjectRequest": {
     readonly asset_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
     /** @description null = unassign */
     readonly project_id: string;
   };
   readonly "api.BulkTagRequest": {
     readonly asset_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
     /** @description "add" (default) | "remove" */
     readonly mode: string;
     readonly tag_name: string;
@@ -4869,6 +4943,9 @@ export interface definitions {
     readonly storage_key: string;
     readonly thumbnail_url?: string;
   };
+  readonly "api.WaveformPeaksResponse": {
+    readonly peaks: readonly number[];
+  };
   readonly "api.WorkflowListRunsResponse": {
     readonly next_cursor: string;
     readonly runs: readonly definitions["api.WorkflowRunResponse"][];
@@ -4986,6 +5063,7 @@ export interface definitions {
   };
   readonly "api.bulkManualRunRequest": {
     readonly asset_ids: readonly string[];
+    readonly match?: definitions["api.AssetMatchFilter"];
   };
   readonly "api.createCollectionRequest": {
     readonly asset_ids: readonly string[];
