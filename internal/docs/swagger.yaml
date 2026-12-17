@@ -148,6 +148,43 @@ definitions:
     required:
     - assets
     type: object
+  api.AssetMatchFieldFilter:
+    properties:
+      key:
+        type: string
+      op:
+        type: string
+      value:
+        type: string
+    required:
+    - key
+    - op
+    - value
+    type: object
+  api.AssetMatchFilter:
+    properties:
+      collection_id:
+        type: string
+      fields:
+        items:
+          $ref: '#/definitions/api.AssetMatchFieldFilter'
+        type: array
+      folder_id:
+        description: '"root" for unfoldered'
+        type: string
+      mime:
+        type: string
+      project_id:
+        type: string
+      q:
+        type: string
+      similar_to:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+    type: object
   api.AssetResponse:
     properties:
       created_at:
@@ -272,6 +309,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
     required:
     - asset_ids
     type: object
@@ -317,6 +356,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
     required:
     - asset_ids
     - field_ids
@@ -339,6 +380,8 @@ definitions:
       folder_id:
         description: null = clear folder assignment
         type: string
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
     required:
     - asset_ids
     - folder_id
@@ -363,6 +406,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
       values:
         items:
           $ref: '#/definitions/api.FieldValueInput'
@@ -387,6 +432,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
       project_id:
         description: null = unassign
         type: string
@@ -400,6 +447,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
       mode:
         description: '"add" (default) | "remove"'
         type: string
@@ -1836,6 +1885,15 @@ definitions:
     - scope
     - storage_key
     type: object
+  api.WaveformPeaksResponse:
+    properties:
+      peaks:
+        items:
+          type: number
+        type: array
+    required:
+    - peaks
+    type: object
   api.WorkflowListRunsResponse:
     properties:
       next_cursor:
@@ -2161,6 +2219,8 @@ definitions:
         items:
           type: string
         type: array
+      match:
+        $ref: '#/definitions/api.AssetMatchFilter'
     required:
     - asset_ids
     type: object
@@ -3834,6 +3894,40 @@ paths:
       summary: Swap a variant in as the asset file
       tags:
       - Variants
+  /api/v1/assets/{id}/variants/{vid}/waveform:
+    get:
+      description: Returns normalized amplitude peaks for a variant audio player.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Variant ID
+        in: path
+        name: vid
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.WaveformPeaksResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get variant waveform peaks
+      tags:
+      - Variants
   /api/v1/assets/{id}/variants/automate:
     post:
       consumes:
@@ -4232,6 +4326,36 @@ paths:
       summary: Get version thumbnail
       tags:
       - Versions
+  /api/v1/assets/{id}/waveform:
+    get:
+      description: Returns normalized amplitude peaks for the interactive audio player.
+        Peaks are produced asynchronously by the thumbnail job.
+      parameters:
+      - description: Asset ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.WaveformPeaksResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/api.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get asset waveform peaks
+      tags:
+      - Assets
   /api/v1/assets/bulk:
     delete:
       consumes:
@@ -6368,7 +6492,7 @@ paths:
   /api/v1/workflows/{id}/runs/bulk:
     post:
       parameters:
-      - description: Asset IDs to trigger
+      - description: Asset IDs or match filter to trigger
         in: body
         name: body
         required: true

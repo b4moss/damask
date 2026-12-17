@@ -7,6 +7,34 @@ type RubberBand = {
   h: number
 }
 
+type RectLike = {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+function overlaps(a: RectLike, b: RectLike): boolean {
+  return (
+    a.right > b.left &&
+    a.left < b.right &&
+    a.bottom > b.top &&
+    a.top < b.bottom
+  )
+}
+
+/** True when the asset intersects the main viewport and its group scrollport (if any). */
+export function isAssetVisibleForSelection(
+  el: Element,
+  main: HTMLElement
+): boolean {
+  const r = el.getBoundingClientRect()
+  if (!overlaps(r, main.getBoundingClientRect())) return false
+  const group = el.closest('.group-scroll')
+  if (group && !overlaps(r, group.getBoundingClientRect())) return false
+  return true
+}
+
 export function createRubberBand(getContainer: () => HTMLElement | undefined) {
   let rubberBand = $state<RubberBand | null>(null)
 
@@ -44,17 +72,19 @@ export function createRubberBand(getContainer: () => HTMLElement | undefined) {
       return
     }
 
+    const band: RectLike = {
+      left: rubberBand.x,
+      top: rubberBand.y,
+      right: rubberBand.x + rubberBand.w,
+      bottom: rubberBand.y + rubberBand.h,
+    }
+
     const ids: string[] = []
     container.querySelectorAll('[data-asset-id]').forEach((el) => {
       const r = el.getBoundingClientRect()
-      if (
-        r.right > rubberBand!.x &&
-        r.left < rubberBand!.x + rubberBand!.w &&
-        r.bottom > rubberBand!.y &&
-        r.top < rubberBand!.y + rubberBand!.h
-      ) {
-        ids.push((el as HTMLElement).dataset.assetId!)
-      }
+      if (!overlaps(r, band)) return
+      if (!isAssetVisibleForSelection(el, container)) return
+      ids.push((el as HTMLElement).dataset.assetId!)
     })
     if (ids.length > 0) onSelect(ids)
     rubberBand = null

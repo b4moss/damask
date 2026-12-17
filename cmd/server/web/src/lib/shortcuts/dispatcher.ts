@@ -11,16 +11,26 @@ export function setShortcutContext(ctx: string): void {
   activeContext = ctx
 }
 
-function shouldIgnore(e: KeyboardEvent): boolean {
-  const target = e.target as HTMLElement
-  if (!target) return false
+/** Whether keyboard shortcuts should be ignored for this event target. */
+export function shouldIgnoreShortcutTarget(
+  target: EventTarget | null
+): boolean {
+  if (!target || !(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  const tag = target.tagName
+  if (tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (tag === 'INPUT') {
+    const type = (target as HTMLInputElement).type
+    // Allow grid selection arrows while a card checkbox retains focus.
+    if (type === 'checkbox' || type === 'radio') return false
+    return true
+  }
+  return false
 }
 
 function guarded(fn: (e: KeyboardEvent) => void) {
   return (e: KeyboardEvent) => {
-    if (shouldIgnore(e)) return
+    if (shouldIgnoreShortcutTarget(e.target)) return
     fn(e)
   }
 }
@@ -63,7 +73,14 @@ export function initDispatcher(keymap: KeyMap = DEFAULT_KEYMAP): void {
     })
   }
 
-  unbind = tinykeys(window, bindings)
+  unbind = tinykeys(window, bindings, {
+    // Override tinykeys' default (ignores all `input` elements) so card
+    // checkboxes do not swallow grid selection arrows.
+    ignore: (event) =>
+      event.repeat ||
+      event.isComposing ||
+      shouldIgnoreShortcutTarget(event.target),
+  })
 }
 
 export function onAction(

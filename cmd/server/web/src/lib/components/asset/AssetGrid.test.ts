@@ -1,6 +1,6 @@
 import type { Asset, AssetListResponse } from '$lib/api'
 import { assetsStore } from '$lib/stores/assets.svelte'
-import { render, waitFor } from '@testing-library/svelte'
+import { cleanup, render, waitFor } from '@testing-library/svelte'
 import {
   afterEach,
   beforeAll,
@@ -57,6 +57,7 @@ type MockObserverInstance = {
   observe: (el: Element) => void
   disconnect: () => void
   el: Element | null
+  root: Element | Document | null
 }
 
 /**
@@ -69,7 +70,7 @@ function installIntersectionObserverMock() {
   const instances: MockObserverInstance[] = []
 
   class MockIntersectionObserver {
-    readonly root: Element | Document | null = null
+    readonly root: Element | Document | null
     readonly rootMargin: string
     readonly thresholds: ReadonlyArray<number> = [0]
     private el: Element | null = null
@@ -81,10 +82,12 @@ function installIntersectionObserverMock() {
       options?: IntersectionObserverInit
     ) {
       this.callback = callback
+      this.root = (options?.root as Element | Document | null | undefined) ?? null
       this.rootMargin = options?.rootMargin ?? '0px'
       this.instance = {
         callback,
         el: null,
+        root: this.root,
         observe: (el: Element) => this.observe(el),
         disconnect: () => this.disconnect(),
       }
@@ -206,6 +209,51 @@ async function flushLoads(rounds = 8) {
   }
 }
 
+/** Stub scroll metrics so jsdom can model fit vs overflow. */
+function stubScrollBox(
+  el: HTMLElement,
+  metrics: { scrollHeight: number; clientHeight: number; scrollTop?: number }
+) {
+  Object.defineProperty(el, 'scrollHeight', {
+    configurable: true,
+    get: () => metrics.scrollHeight,
+  })
+  Object.defineProperty(el, 'clientHeight', {
+    configurable: true,
+    get: () => metrics.clientHeight,
+  })
+  Object.defineProperty(el, 'scrollTop', {
+    configurable: true,
+    writable: true,
+    value: metrics.scrollTop ?? 0,
+  })
+}
+
+function stubGroupedScrollMetrics(
+  container: HTMLElement,
+  opts: {
+    /** When true, the first .group-scroll overflows (user can scroll). */
+    imagesOverflow: boolean
+    mainOverflow?: boolean
+  }
+) {
+  const main = container.querySelector('main') as HTMLElement
+  stubScrollBox(main, {
+    scrollHeight: opts.mainOverflow ? 1200 : 800,
+    clientHeight: 800,
+  })
+  const groups = [
+    ...container.querySelectorAll<HTMLElement>('.group-scroll'),
+  ]
+  groups.forEach((g, i) => {
+    const overflow = opts.imagesOverflow && i === 0
+    stubScrollBox(g, {
+      scrollHeight: overflow ? 900 : 300,
+      clientHeight: 300,
+    })
+  })
+}
+
 describe('AssetGrid infinite scroll', () => {
   beforeAll(() => {
     stubMatchMedia()
@@ -237,6 +285,7 @@ describe('AssetGrid infinite scroll', () => {
   })
 
   afterEach(() => {
+    cleanup()
     vi.unstubAllGlobals()
   })
 
@@ -298,14 +347,14 @@ describe('AssetGrid infinite scroll', () => {
     expect(store.assets.length).toBeGreaterThanOrEqual(60)
   })
 
-  it('places the mimetype-sort sentinel on the last non-empty category', async () => {
+  it('places one mimetype-sort sentinel per non-empty category inside a group scroll', async () => {
     mockList.mockResolvedValue({
       assets: [
         makeAsset(1, { mime_type: 'image/jpeg' }),
         makeAsset(2, { mime_type: 'video/mp4' }),
-        // No audio / document — last CATEGORY_ORDER entry is empty.
+        // No audio / document — empty CATEGORY_ORDER entries stay unrendered.
       ],
-      // No further pages: this test only checks sentinel placement.
+      // No further pages: this test only checks sentinel / scroll placement.
       next_cursor: undefined,
     })
 
@@ -317,8 +366,354 @@ describe('AssetGrid infinite scroll', () => {
     await flushLoads(5)
 
     await waitFor(() => {
+      expect(container.querySelectorAll('.grid-sentinel').length).toBe(2)
+    })
+
+    const groupScrolls = container.querySelectorAll('.group-scroll')
+    expect(groupScrolls).toHaveLength(2)
+    for (const scroll of groupScrolls) {
+      expect(scroll.querySelector('.grid-sentinel')).toBeTruthy()
+      // Heading must stay outside the scroll container (sticky headings).
+      expect(scroll.querySelector('h2')).toBeNull()
+      const style = (scroll as HTMLElement).style
+      expect(style.maxHeight || scroll.className).toMatch(/60vh|max-h/)
+      expect(
+        style.overflowY === 'auto' ||
+          scroll.className.includes('overflow-y-auto')
+      ).toBe(true)
+    }
+  })
+
+  it('observes each mimetype group sentinel with that group scroll as root', async () => {
+    const observers = installIntersectionObserverMock()
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(1, { mime_type: 'image/jpeg' }),
+        makeAsset(2, { mime_type: 'video/mp4' }),
+        makeAsset(3, { mime_type: 'audio/mpeg' }),
+      ],
+      // Exhausted: only assert observer roots, do not append a second page.
+      next_cursor: undefined,
+    })
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('.group-scroll').length).toBe(3)
+    })
+
+    const groupScrolls = [
+      ...container.querySelectorAll('.group-scroll'),
+    ] as HTMLElement[]
+    const active = observers.filter((o) => o.el != null)
+    expect(active.length).toBeGreaterThanOrEqual(3)
+
+    for (const scroll of groupScrolls) {
+      const sentinel = scroll.querySelector('.grid-sentinel')
+      expect(sentinel).toBeTruthy()
+      const matching = active.find((o) => o.el === sentinel)
+      expect(matching).toBeTruthy()
+      expect(matching!.root).toBe(scroll)
+    }
+  })
+
+  it('does not auto-page from short group sentinels when a group already overflows', async () => {
+    mockList.mockImplementation(
+      async (params: { cursor?: string } = {}) => {
+        await Promise.resolve()
+        if (!params.cursor) {
+          return {
+            assets: [
+              ...Array.from({ length: 18 }, (_, i) =>
+                makeAsset(i + 1, { mime_type: 'image/jpeg' })
+              ),
+              makeAsset(19, { mime_type: 'video/mp4' }),
+              makeAsset(20, { mime_type: 'audio/mpeg' }),
+            ],
+            next_cursor: 'cursor-page-2',
+          }
+        }
+        if (params.cursor === 'cursor-page-2') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(21 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: 'cursor-page-3',
+          }
+        }
+        if (params.cursor === 'cursor-page-3') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(41 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: undefined,
+          }
+        }
+        throw new Error(`unexpected cursor: ${params.cursor}`)
+      }
+    )
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(2)
+    // Images already overflows — fill-until-scrollable must not run; short
+    // Video/Audio sentinels alone must not drain the cursor.
+    stubGroupedScrollMetrics(container, { imagesOverflow: true })
+    await flushLoads(12)
+
+    expect(assetsStore.assets.length).toBe(20)
+    expect(mockList.mock.calls.length).toBe(1)
+    expect(container.querySelectorAll('.group-scroll').length).toBe(3)
+    expect(container.querySelector('.page-sentinel')).toBeTruthy()
+  })
+
+  it('fills pages while content fits with nothing scrollable (no scroll event)', async () => {
+    // Models 1440x900 default zoom: first page fits entirely (Images 313/313,
+    // page 776/776), so no scroll event can fire. Keep loading until overflow.
+    let imageScrollHeight = 313
+    mockList.mockImplementation(
+      async (params: { cursor?: string } = {}) => {
+        await Promise.resolve()
+        if (!params.cursor) {
+          return {
+            assets: [
+              ...Array.from({ length: 18 }, (_, i) =>
+                makeAsset(i + 1, { mime_type: 'image/jpeg' })
+              ),
+              makeAsset(19, { mime_type: 'video/mp4' }),
+              makeAsset(20, { mime_type: 'audio/mpeg' }),
+            ],
+            next_cursor: 'cursor-page-2',
+          }
+        }
+        if (params.cursor === 'cursor-page-2') {
+          // After this page lands, Images content would overflow 60vh.
+          imageScrollHeight = 900
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(21 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: 'cursor-page-3',
+          }
+        }
+        if (params.cursor === 'cursor-page-3') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(41 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: undefined,
+          }
+        }
+        throw new Error(`unexpected cursor: ${params.cursor}`)
+      }
+    )
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(2)
+
+    const applyFitStubs = () => {
+      const main = container.querySelector('main') as HTMLElement
+      stubScrollBox(main, { scrollHeight: 776, clientHeight: 776 })
+      ;[
+        ...container.querySelectorAll<HTMLElement>('.group-scroll'),
+      ].forEach((g, i) => {
+        Object.defineProperty(g, 'scrollHeight', {
+          configurable: true,
+          get: () => (i === 0 ? imageScrollHeight : 142),
+        })
+        Object.defineProperty(g, 'clientHeight', {
+          configurable: true,
+          get: () => (i === 0 ? 313 : 142),
+        })
+        Object.defineProperty(g, 'scrollTop', {
+          configurable: true,
+          writable: true,
+          value: 0,
+        })
+      })
+    }
+    applyFitStubs()
+
+    // Do not dispatch scroll. Re-enter the paging effect via resetDone by
+    // reloading the first page, then re-apply fit stubs before fill runs.
+    const callsBefore = mockList.mock.calls.length
+    await assetsStore.load(true)
+    applyFitStubs()
+    await flushLoads(20)
+
+    await waitFor(() => {
+      expect(assetsStore.assets.length).toBeGreaterThanOrEqual(40)
+    })
+    // Once Images overflows after page 2, fill stops — must not drain page 3
+    // without a user scroll.
+    expect(assetsStore.assets.length).toBe(40)
+    const cursors = mockList.mock.calls
+      .slice(callsBefore)
+      .map((c) => (c[0] as { cursor?: string } | undefined)?.cursor)
+    expect(cursors).toContain('cursor-page-2')
+    expect(cursors).not.toContain('cursor-page-3')
+  })
+
+  it('loads only one page per scroll approach to the sentinel', async () => {
+    mockList.mockImplementation(
+      async (params: { cursor?: string } = {}) => {
+        await Promise.resolve()
+        if (!params.cursor) {
+          return {
+            assets: [
+              ...Array.from({ length: 18 }, (_, i) =>
+                makeAsset(i + 1, { mime_type: 'image/jpeg' })
+              ),
+              makeAsset(19, { mime_type: 'video/mp4' }),
+              makeAsset(20, { mime_type: 'audio/mpeg' }),
+            ],
+            next_cursor: 'cursor-page-2',
+          }
+        }
+        if (params.cursor === 'cursor-page-2') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(21 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: 'cursor-page-3',
+          }
+        }
+        if (params.cursor === 'cursor-page-3') {
+          return {
+            assets: Array.from({ length: 20 }, (_, i) =>
+              makeAsset(41 + i, { mime_type: 'image/jpeg' })
+            ),
+            next_cursor: undefined,
+          }
+        }
+        throw new Error(`unexpected cursor: ${params.cursor}`)
+      }
+    )
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(2)
+    stubGroupedScrollMetrics(container, { imagesOverflow: true })
+    await flushLoads(8)
+
+    expect(assetsStore.assets.length).toBe(20)
+
+    const imageScroll = container.querySelector(
+      '.group-scroll'
+    ) as HTMLElement
+    // Near the end of the Images group.
+    imageScroll.scrollTop = 550
+    imageScroll.dispatchEvent(new Event('scroll'))
+    await flushLoads(10)
+
+    await waitFor(() => {
+      expect(assetsStore.assets.length).toBe(40)
+    })
+    // Idle near the end after one gesture — must not burst to 60+.
+    await flushLoads(10)
+    expect(assetsStore.assets.length).toBe(40)
+
+    // Another user gesture at the bottom loads exactly one more page
+    // (covers the max-scrollTop case where only wheel fires).
+    imageScroll.dispatchEvent(new Event('wheel'))
+    await flushLoads(10)
+    await waitFor(() => {
+      expect(assetsStore.assets.length).toBe(60)
+    })
+    await flushLoads(8)
+    expect(assetsStore.assets.length).toBe(60)
+  })
+
+  it('wraps date and size groups in per-group scroll containers with sentinels', async () => {
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(101, {
+          mime_type: 'image/jpeg',
+          size: 2_000_000_000,
+          created_at: '2026-01-15T00:00:00Z',
+        }),
+        makeAsset(102, {
+          mime_type: 'image/jpeg',
+          size: 500_000,
+          created_at: '2026-02-15T00:00:00Z',
+        }),
+      ],
+      next_cursor: undefined,
+    })
+
+    const { container: dateContainer, unmount: unmountDate } = render(
+      AssetGrid,
+      { ...gridProps, sort: 'created_at' }
+    )
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(dateContainer.querySelectorAll('.group-scroll').length).toBe(2)
+    })
+    expect(dateContainer.querySelectorAll('.grid-sentinel')).toHaveLength(2)
+    unmountDate()
+
+    const { container: sizeContainer } = render(AssetGrid, {
+      ...gridProps,
+      sort: 'size',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
+      expect(sizeContainer.querySelectorAll('.group-scroll').length).toBe(2)
+    })
+    expect(sizeContainer.querySelectorAll('.grid-sentinel')).toHaveLength(2)
+  })
+
+  it('keeps table mode on a single main-scroll sentinel without group scrolls', async () => {
+    const observers = installIntersectionObserverMock()
+    mockList.mockResolvedValue({
+      assets: [
+        makeAsset(201, { mime_type: 'image/jpeg' }),
+        makeAsset(202, { mime_type: 'video/mp4' }),
+      ],
+      next_cursor: undefined,
+    })
+
+    const { container } = render(AssetGrid, {
+      ...gridProps,
+      gridMode: 'table',
+      sort: 'mimetype',
+    })
+    await assetsStore.load(true)
+    await flushLoads(5)
+
+    await waitFor(() => {
       expect(container.querySelector('.grid-sentinel')).toBeTruthy()
     })
+    expect(container.querySelectorAll('.group-scroll')).toHaveLength(0)
     expect(container.querySelectorAll('.grid-sentinel')).toHaveLength(1)
+
+    const active = observers.filter((o) => o.el != null)
+    expect(active.length).toBeGreaterThanOrEqual(1)
+    // Table mode observes against the main library scroll element (or null),
+    // never a .group-scroll root.
+    for (const obs of active) {
+      if (obs.root instanceof Element) {
+        expect(obs.root.classList.contains('group-scroll')).toBe(false)
+      }
+    }
   })
 })
