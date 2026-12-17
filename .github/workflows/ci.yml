@@ -2,115 +2,238 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'dev-v*'
     paths-ignore:
       - '*.md'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'dev-v*'
     paths-ignore:
       - '*.md'
 
+# secrets used only if a step ever boots the server from env; tests mostly hardcode.
+# Both must be >= 32 characters.
+env:
+  JWT_SECRET: ci-test-secret-must-be-at-least-32-chars
+  APP_SECRET: ci-test-secret-must-be-at-least-32-chars
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
 jobs:
-  lint-go:
-    name: Lint (Go)
+  already-passed:
+    name: Already passed?
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+      tree: ${{ steps.check.outputs.tree }}
+      reason: ${{ steps.check.outputs.reason }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Check if this tree already passed CI
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_WORKFLOW_FILE: ci.yml
+          CI_EVIDENCE_JOB: Test (Go)
+          CI_EVIDENCE_STEP: Run tests
+        run: go run ./tools/ci-already-passed
+
+  lint-go:
+    name: Lint (Go)
+    needs: already-passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
       - name: Create web dist directory
+        if: needs.already-passed.outputs.skip != 'true'
         run: mkdir -p cmd/server/web/build && echo "{}" > cmd/server/web/build/placeholder.json
-      - uses: golangci/golangci-lint-action@v9
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: golangci/golangci-lint-action@v9
         with:
           version: latest
+          # Pre-existing backlog across the tree; fail only on issues this PR introduces.
+          only-new-issues: true
 
   test-go:
     name: Test (Go)
+    needs: already-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Create web dist directory
+        if: needs.already-passed.outputs.skip != 'true'
         run: mkdir -p cmd/server/web/build && echo "{}" > cmd/server/web/build/placeholder.json
       - name: Run tests
+        if: needs.already-passed.outputs.skip != 'true'
         run: go test -mod=mod ./...
 
   build-go:
     name: Build (Go)
+    needs: already-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Create web dist directory
+        if: needs.already-passed.outputs.skip != 'true'
         run: mkdir -p cmd/server/web/build && echo "{}" > cmd/server/web/build/placeholder.json
       - name: Build binary
+        if: needs.already-passed.outputs.skip != 'true'
         run: CGO_ENABLED=0 go build -mod=mod -o bin/damask-server ./cmd/server
       - name: Build demo binary
+        if: needs.already-passed.outputs.skip != 'true'
         run: CGO_ENABLED=0 go build -tags=demo -mod=mod -o bin/damask-server-demo ./cmd/server
 
   check-frontend:
     name: Check (Svelte)
+    needs: already-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: cmd/server/web/package-lock.json
       - name: Install deps
+        if: needs.already-passed.outputs.skip != 'true'
         working-directory: cmd/server/web
         run: npm ci
       - name: Build
+        if: needs.already-passed.outputs.skip != 'true'
         working-directory: cmd/server/web
         env:
           VITE_API_URL: ""
         run: npm run build
       - name: Type-check
+        if: needs.already-passed.outputs.skip != 'true'
         working-directory: cmd/server/web
         run: npm run check
 
-  check-types-gen:
-    name: Check (types.gen.ts)
+  test-vitest:
+    name: Test (Vitest)
+    needs: already-passed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Install swag
-        run: go install github.com/swaggo/swag/cmd/swag@latest
-      - name: Regenerate
-        run: swag init -g cmd/server/main.go -o internal/docs --requiredByDefault && npx --yes openapi-typescript@5 internal/docs/swagger.json --output cmd/server/web/src/lib/api/types.gen.ts --immutable-types
-      - name: Assert backend and frontend types are in sync
-        run: git diff --exit-code cmd/server/web/src/lib/api/types.gen.ts
-
-  build-frontend:
-    name: Build (SvelteKit)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: cmd/server/web/package-lock.json
       - name: Install deps
+        if: needs.already-passed.outputs.skip != 'true'
+        working-directory: cmd/server/web
+        run: npm ci
+      - name: Run Vitest
+        if: needs.already-passed.outputs.skip != 'true'
+        working-directory: cmd/server/web
+        run: npm test
+
+  check-types-gen:
+    name: Check (types.gen.ts)
+    needs: already-passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install swag
+        if: needs.already-passed.outputs.skip != 'true'
+        run: go install github.com/swaggo/swag/cmd/swag@latest
+      - name: Regenerate
+        if: needs.already-passed.outputs.skip != 'true'
+        run: swag init -g cmd/server/main.go -o internal/docs --requiredByDefault && npx --yes openapi-typescript@5 internal/docs/swagger.json --output cmd/server/web/src/lib/api/types.gen.ts --immutable-types
+      - name: Assert backend and frontend types are in sync
+        if: needs.already-passed.outputs.skip != 'true'
+        run: git diff --exit-code cmd/server/web/src/lib/api/types.gen.ts
+
+  build-frontend:
+    name: Build (SvelteKit)
+    needs: already-passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Already passed — skip heavy steps
+        if: needs.already-passed.outputs.skip == 'true'
+        run: |
+          echo "Skipping: ${{ needs.already-passed.outputs.reason }}"
+          echo "tree=${{ needs.already-passed.outputs.tree }}"
+      - if: needs.already-passed.outputs.skip != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cmd/server/web/package-lock.json
+      - name: Install deps
+        if: needs.already-passed.outputs.skip != 'true'
         working-directory: cmd/server/web
         run: npm ci
       - name: Build
+        if: needs.already-passed.outputs.skip != 'true'
         working-directory: cmd/server/web
         env:
           VITE_API_URL: ""

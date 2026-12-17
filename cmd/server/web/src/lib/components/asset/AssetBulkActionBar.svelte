@@ -70,7 +70,9 @@
     if (matchAll && matchFilter) {
       busy = true
       try {
-        const loaded = [] as Awaited<ReturnType<typeof assetApi.list>>['assets']
+        const loaded: Array<
+          Awaited<ReturnType<typeof assetApi.list>>['assets'][number]
+        > = []
         let cursor: string | undefined
         for (;;) {
           const page = await assetApi.list({
