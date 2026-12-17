@@ -15,6 +15,7 @@
   import { selectionStore } from '$lib/stores/selection.svelte'
   import { currentMatchFilter } from '$lib/utils/matchFilter'
   import { createRubberBand } from '$lib/stores/rubberBand.svelte'
+  import { scrollAssetIntoView } from '$lib/utils/scrollAssetIntoView'
   import LibraryHeader from '$lib/components/LibraryHeader.svelte'
   import AssetGrid from '$lib/components/asset/AssetGrid.svelte'
   import ZoomOverlay from '$lib/components/ui/ZoomOverlay.svelte'
@@ -299,9 +300,8 @@
     const next = current < 0 ? 0 : current + delta
     selectionStore.moveSelectionTo(next, assets)
     const id = selectionStore.selectedIds.values().next().value
-    document
-      .querySelector<HTMLElement>(`[data-asset-id="${id}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
+    const el = document.querySelector<HTMLElement>(`[data-asset-id="${id}"]`)
+    if (el) scrollAssetIntoView(el)
   }
 
   onMount(() => {

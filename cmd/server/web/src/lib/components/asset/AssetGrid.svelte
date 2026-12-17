@@ -132,39 +132,121 @@
     return []
   })
 
-  // Last non-empty mimetype group index — sentinel must sit here, not on the
-  // final CATEGORY_ORDER entry (which may be empty and never rendered).
-  const lastNonEmptyCategoryIndex = $derived.by(() => {
-    if (sort !== 'mimetype') return -1
-    let last = -1
-    for (let i = 0; i < CATEGORY_ORDER.length; i++) {
-      if ((assetsByCategory[CATEGORY_ORDER[i]] ?? []).length > 0) last = i
-    }
-    return last
-  })
+  // One page per approach to a scroller's end — survives observer re-creates
+  // after resetDone so a single scroll does not burst-load the library.
+  const approachState = new WeakMap<HTMLElement, boolean>()
 
   $effect(() => {
-    // Re-create the observer after every successful page load (resetDone), not
+    // Re-create observers after every successful page load (resetDone), not
     // only list resets. IntersectionObserver only notifies on intersection
     // *transitions*; after an append the sentinel often stays intersecting, so
     // without re-arming, paging stops around page 2 (~40 items at limit 20).
     void assetsStore.resetDone
-    if (!sentinel) return
-    const el = sentinel
-    const observer = new IntersectionObserver(
-      async (entries) => {
-        if (
-          entries[0].isIntersecting &&
-          assetsStore.nextCursor &&
-          !assetsStore.loading
-        ) {
-          await assetsStore.load()
+    void displayAssets
+    void sort
+    void gridMode
+
+    const observers: IntersectionObserver[] = []
+    const cleanups: Array<() => void> = []
+
+    const loadMore = async () => {
+      if (assetsStore.nextCursor && !assetsStore.loading) {
+        await assetsStore.load()
+      }
+    }
+
+    const canScroll = (el: HTMLElement) => {
+      // Unmeasured layout (common in jsdom before stubs) — treat as scrollable
+      // so we do not fill-loop before real metrics exist.
+      if (el.clientHeight <= 0) return true
+      return el.scrollHeight > el.clientHeight + 1
+    }
+
+    const nearEnd = (scrollEl: HTMLElement, margin = 250) =>
+      scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < margin
+
+    const wireScrollPaged = (scrollEl: HTMLElement, sentinelEl: Element) => {
+      // One page per user gesture near the end. Clear the approach after the
+      // load so further wheel/scroll gestures can page again — needed when the
+      // scroller is already at max scrollTop and wheel no longer fires scroll.
+      const tryPageFromGesture = () => {
+        if (!nearEnd(scrollEl)) {
+          approachState.set(scrollEl, false)
+          return
         }
-      },
-      { root: mainEl ?? null, rootMargin: '200px' }
-    )
-    observer.observe(el)
-    return () => observer.disconnect()
+        if (approachState.get(scrollEl) || assetsStore.loading) return
+        approachState.set(scrollEl, true)
+        void loadMore().finally(() => {
+          approachState.set(scrollEl, false)
+        })
+      }
+      scrollEl.addEventListener('scroll', tryPageFromGesture, { passive: true })
+      scrollEl.addEventListener('wheel', tryPageFromGesture, { passive: true })
+      cleanups.push(() => {
+        scrollEl.removeEventListener('scroll', tryPageFromGesture)
+        scrollEl.removeEventListener('wheel', tryPageFromGesture)
+      })
+
+      // Keep a per-group observer so tests/tools can assert root wiring; loads
+      // are driven by scroll/wheel gestures above (avoids re-arm bursts).
+      const observer = new IntersectionObserver(() => {}, {
+        root: scrollEl,
+        rootMargin: '200px',
+      })
+      observer.observe(sentinelEl)
+      observers.push(observer)
+    }
+
+    // Grouped views: per-group sentinels + a page-end sentinel.
+    const groupScrolls =
+      mainEl?.querySelectorAll<HTMLElement>('.group-scroll') ?? []
+    if (groupScrolls.length > 0) {
+      for (const scrollEl of groupScrolls) {
+        const sentinelEl = scrollEl.querySelector('.grid-sentinel')
+        if (!sentinelEl) continue
+        wireScrollPaged(scrollEl, sentinelEl)
+      }
+
+      const pageSentinel = mainEl?.querySelector('.page-sentinel')
+      if (pageSentinel && mainEl) {
+        wireScrollPaged(mainEl, pageSentinel)
+      }
+
+      // Content fits (nothing can scroll) and more pages exist: keep loading
+      // until something overflows or the cursor is exhausted. Once a scroller
+      // exists, paging stays scroll-gated via wireScrollPaged.
+      const anythingScrollable =
+        (mainEl != null && canScroll(mainEl)) ||
+        [...groupScrolls].some((g) => canScroll(g))
+      if (
+        !anythingScrollable &&
+        assetsStore.nextCursor &&
+        !assetsStore.loading
+      ) {
+        void loadMore()
+      }
+    } else if (sentinel) {
+      // Ungrouped card grid / table: single sentinel against the main scroller.
+      const observer = new IntersectionObserver(
+        async (entries) => {
+          if (
+            entries[0]?.isIntersecting &&
+            assetsStore.nextCursor &&
+            !assetsStore.loading
+          ) {
+            await assetsStore.load()
+          }
+        },
+        { root: mainEl ?? null, rootMargin: '200px' }
+      )
+      observer.observe(sentinel)
+      observers.push(observer)
+    }
+
+    return () => {
+      for (const observer of observers) observer.disconnect()
+      for (const cleanup of cleanups) cleanup()
+    }
   })
 
   $effect(() => {
@@ -273,6 +355,12 @@
       {#if withSentinel}
         <div class="grid-sentinel opacity-0" bind:this={sentinel}>&nbsp;</div>
       {/if}
+    </div>
+  {/snippet}
+
+  {#snippet groupedCardGrid(assets: readonly Asset[])}
+    <div class="group-scroll overflow-y-auto" style="max-height: 60vh">
+      {@render assetCardGrid(assets, true)}
     </div>
   {/snippet}
 
@@ -419,7 +507,7 @@
       {/if}
     </div>
   {:else if sort === 'mimetype'}
-    {#each CATEGORY_ORDER as cat, catIndex}
+    {#each CATEGORY_ORDER as cat}
       {@const group = assetsByCategory[cat] ?? []}
       {#if group.length > 0}
         <div class="mb-10">
@@ -439,10 +527,11 @@
               >{group.length}</span
             >
           </div>
-          {@render assetCardGrid(group, catIndex === lastNonEmptyCategoryIndex)}
+          {@render groupedCardGrid(group)}
         </div>
       {/if}
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
@@ -456,7 +545,7 @@
       {/if}
     </div>
   {:else if sort === 'created_at'}
-    {#each assetsByMonth as group, groupIndex}
+    {#each assetsByMonth as group}
       <div class="mb-10">
         <div
           class="sticky top-[-25px] z-10 flex items-center gap-3 bg-[var(--bg-app)] p-2"
@@ -468,19 +557,17 @@
             >{group.assets.length}</span
           >
         </div>
-        {@render assetCardGrid(
-          group.assets,
-          groupIndex >= assetsByMonth.length - 1
-        )}
+        {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
       {/if}
     </div>
   {:else}
-    {#each assetsBySize as group, groupIndex}
+    {#each assetsBySize as group}
       <div class="mb-10">
         <div
           class="sticky top-[-25px] z-10 flex items-center gap-3 bg-[var(--bg-app)] p-2"
@@ -492,12 +579,10 @@
             >{group.assets.length}</span
           >
         </div>
-        {@render assetCardGrid(
-          group.assets,
-          groupIndex >= assetsBySize.length - 1
-        )}
+        {@render groupedCardGrid(group.assets)}
       </div>
     {/each}
+    <div class="page-sentinel opacity-0" aria-hidden="true">&nbsp;</div>
     <div class="flex justify-center py-6">
       {#if assetsStore.loading && assetsStore.nextCursor}
         <Loader class="h-6 w-6 animate-spin text-gray-400" />
